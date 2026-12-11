@@ -23,11 +23,11 @@ const state = {
 
 const params = {
   material: 'wood', previewMat: true,
-  ...processingDefaults('wood', 'automatic', MATERIALS.wood.invert),
+  ...processingDefaults('wood', DEFAULT_CONTENT, MATERIALS.wood.invert),
   wmm: 100, hmm: 100, lockAspect: true, dpi: 254,
   zoom: 'fit',
   boardOn: false, boardW: 300, boardH: 200, posX: 0, posY: 0, boardPreview: false,
-  engrave: true, mode: 'preset', content: 'automatic',
+  engrave: true, mode: 'preset', content: DEFAULT_CONTENT,
   mirror: false, rotation: 0, view: 'material', materialCurves: {},
   spotMm: 0.26, markColor: null, markStrength: 1, textureScale: 1, textureRotate: false,
 };

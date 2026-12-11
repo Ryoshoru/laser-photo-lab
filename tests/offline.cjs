@@ -98,7 +98,6 @@ async function coreChecks(page){
     syncRecipe();
   });
   await openImage(page,fixture('astronaut.png'));
-  await page.locator('.profile-option').filter({hasText:'People'}).click();
   await waitRender(page);
   await download(page,'#btnExport','portrait-slate.png');
   await download(page,'#btnMockup','portrait-slate-mockup.jpg');
@@ -106,10 +105,11 @@ async function coreChecks(page){
   await waitRender(page);
   await download(page,'#btnExport','portrait-wood.png');
   await openImage(page,fixture('chelsea.png'));
-  await page.locator('input[name=contentProfile][value=people]').focus();
+  await page.locator('input[name=contentProfile][value=photo]').focus();
   await page.keyboard.press('ArrowRight');
-  await page.keyboard.press('ArrowRight');
-  assert.equal(await page.evaluate(()=>params.content),'animals');
+  assert.equal(await page.evaluate(()=>params.content),'graphics');
+  await page.keyboard.press('ArrowLeft');
+  assert.equal(await page.evaluate(()=>params.content),'photo');
   await waitRender(page);
   await download(page,'#btnExport','cat-wood.png');
   await download(page,'#btnMockup','cat-wood-mockup.jpg');
@@ -204,33 +204,31 @@ async function coreChecks(page){
 }
 
 async function presetChecks(page){
+  await page.evaluate(() => {
+    const earlier = {...recipeSnapshot(), material:'slate', content:'people', mode:'preset',
+      ...processingDefaults('slate','people',true), rotation:0};
+    localStorage.removeItem(SETTINGS_KEY);
+    localStorage.setItem(PREVIOUS_SETTINGS_KEY, JSON.stringify(earlier));
+  });
   await page.reload();
   await openImage(page,fixture('astronaut.png'));
   await page.selectOption('#machineProfile','282');
-  await page.selectOption('#material','slate');
   await expose(page,'recipeMode');
-  await page.locator('#btnResetAdj').click();
-  await page.locator('.profile-option').filter({hasText:'Balanced'}).click();
-  await waitRender(page);
-  const balanced = await stats(page);
+  assert.deepEqual(await page.locator('.profile-option:visible').allTextContents().then(labels=>labels.map(label=>label.trim())),
+    ['Photo', 'Graphics']);
   const dimensions = () => page.evaluate(() => [params.wmm,params.hmm,params.dpi,params.spotMm,params.mirror,params.rotation]);
   const startingDimensions = await dimensions();
-  assert.equal(await page.locator('#detailN').inputValue(),'92');
-  assert.equal(await page.locator('#gammaN').inputValue(),'1');
+  const adjustments = () => page.evaluate(() => [params.content,params.detail,params.gamma,params.usRadius,params.usAmount]);
+  assert.deepEqual(await adjustments(),['photo',150,1.02,16,200]);
 
-  await page.locator('.profile-option').filter({hasText:'People'}).click();
-  await waitRender(page);
-  assert.notEqual((await stats(page)).burn,balanced.burn);
-  assert.equal(await page.locator('#detailN').inputValue(),'74');
-  assert.equal(await page.locator('#gammaN').inputValue(),'1.02');
+  await page.locator('.profile-option').filter({hasText:'Graphics'}).click();
+  assert.deepEqual(await adjustments(),['graphics',0,1,0,0]);
+  await page.locator('.profile-option').filter({hasText:'Photo'}).click();
+  assert.deepEqual(await adjustments(),['photo',150,1.02,16,200]);
   assert.deepEqual(await dimensions(),startingDimensions);
   const brightness = page.locator('#brightnessN');
   await brightness.fill('7');
   await brightness.press('Tab');
-  await page.locator('.profile-option').filter({hasText:'Landscape'}).click();
-  assert.equal(await brightness.inputValue(),'7');
-  assert.equal(await page.locator('#detailN').inputValue(),'103');
-  assert.equal(await page.locator('#contrastN').inputValue(),'2');
 
   for (const option of await page.locator('#material option').all()) {
     const material = await option.getAttribute('value');
@@ -239,6 +237,7 @@ async function presetChecks(page){
     assert.equal(await brightness.inputValue(),'7');
     assert.equal(await page.locator('#invert').isChecked(),await page.evaluate(m=>MATERIALS[m].invert,material));
     assert.ok((await page.locator('#polarity').textContent()).includes(await page.evaluate(m=>MATERIAL_PRESETS[m].basis,material)));
+    assert.equal(await page.locator('#usAmountN').inputValue(),['alu','tile'].includes(material) ? '120' : '200');
   }
   await page.locator('#btnResetAdj').click();
   assert.equal(await brightness.inputValue(),'0');
@@ -252,13 +251,27 @@ async function presetChecks(page){
   assert.equal(await page.locator('#recipeMode').inputValue(),'manual');
   assert.equal(await page.locator('#detailN').inputValue(),'0');
   await page.selectOption('#recipeMode','preset');
-  await page.locator('.profile-option').filter({hasText:'Balanced'}).click();
-  assert.equal(await page.locator('#detailN').inputValue(),'76');
+  await page.locator('.profile-option').filter({hasText:'Photo'}).click();
+  assert.deepEqual(await adjustments(),['photo',150,1.02,16,200]);
+
+  const earlier = await page.evaluate(() => ({...recipeSnapshot(), content:'people',
+    ...processingDefaults('wood','people',false)}));
+  await page.locator('#recipeInput').setInputFiles({
+    name:'earlier-people.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(earlier)),
+  });
+  await page.waitForFunction(() => $('savedContentName').textContent === 'People (saved)');
+  assert.deepEqual(await adjustments(),['people',61,1.02,0,0]);
+  await page.reload();
+  assert.deepEqual(await adjustments(),['people',61,1.02,0,0]);
+  await expose(page,'recipeMode');
+  await page.locator('#btnResetAdj').click();
+  assert.deepEqual(await adjustments(),['photo',150,1.02,16,200]);
+  assert.ok(await page.locator('#savedContentProfile').isHidden());
 
   // A calibration curve supersedes the reference tone mapping.
   assert.deepEqual(await page.evaluate(() => {
     const rgba = new Uint8ClampedArray([240,240,240,255]);
-    const recipe = {...params, material:'wood', content:'graphics'};
+    const recipe = {...params, material:'wood', content:'graphics', usRadius:0, usAmount:0};
     return [
       processRaster(rgba,1,1,recipe).coverage[0],
       processRaster(rgba,1,1,{...recipe,materialCurves:{wood:[[0,0],[1,1]]}}).coverage[0],
@@ -271,10 +284,10 @@ async function presetChecks(page){
   assert.equal(JSON.parse(saved).mode,'preset');
   await page.selectOption('#material','slate');
   await page.locator('#recipeInput').setInputFiles(path.join(config.output,'wood-preset-recipe.json'));
-  await page.waitForFunction(()=>$('material').value==='wood' && $('detailN').value==='76');
+  await page.waitForFunction(()=>$('material').value==='wood' && $('detailN').value==='150');
   await page.reload();
   assert.equal(await page.locator('#material').inputValue(),'wood');
-  assert.equal(await page.locator('#detailN').inputValue(),'76');
+  assert.equal(await page.locator('#detailN').inputValue(),'150');
   assert.equal(await page.locator('#machineProfile').inputValue(),'282');
 }
 

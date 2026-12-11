@@ -62,6 +62,27 @@ The new balanced presets use gently interpolated chart tone baselines and keep t
 
 The new user-supplied portrait PNG is 1424 × 1479 at nominal 201 DPI. Its embedded workflow records 2× upscale, resize, then Black Slate / CO₂ V2. The PNG has a transparent cutout background with partial opacity near the subject. It provides a visual reference for real content. A matched comparison requires the corresponding input portrait and comparable upscale and alpha handling. Validation for these presets is limited to digital exports.
 
+## Default Photo profile
+
+The matched portrait comparison used the 1425 × 1480 upscaled source and the 1425 × 1480 Imag-R Black Slate CO₂ V2 export at 201 DPI. Several sharpening settings and dither kernels were compared on the same raster. The new Photo profile uses a 16 px unsharp radius, 200% amount, and stronger fine-detail enhancement. The fine-detail response improved while retaining Jarvis–Judice–Ninke.
+
+| Portrait export | Foreground mark coverage | Local mark coverage error, σ = 3 px | Facial detail contrast, σ = 1.2–7 px |
+| --- | ---: | ---: | ---: |
+| Imag-R reference | 38.04% | Reference | 10.38 pp |
+| Previous Slate / People preset | 38.03% | 5.65 pp | 4.34 pp |
+| First tuned recipe | 37.88% | 1.69 pp | 9.81 pp |
+| Default Photo | 37.86% | 1.51 pp | 10.18 pp |
+
+Coverage error is the mean absolute difference between smoothed binary mark maps inside the opaque subject, excluding the boundary. Facial detail contrast is the RMS difference of the two smoothed maps measured within each export's face crop. The matched portrait was used for tuning. Dot placement and fine texture still vary.
+
+| Chart export | Max midtone patch error, gray 32–224 | Local mark coverage error, σ = 3 px | Noise after σ = 2 px smoothing |
+| --- | ---: | ---: | ---: |
+| Wood / Photo | 0.65 pp | 1.45 pp | 3.42% |
+| Slate / Photo | 0.86 pp | 1.41 pp | 3.37% |
+| Mirrored glass / Photo | 0.74 pp | 1.41 pp | 3.35% |
+
+All three Photo exports preserved the source phase of the 1 px stripes. The 104→152 chart edges reach full or near-full mark coverage contrast, so high-contrast edges can show halos. Graphics turns off the sharpening stages. The preset was also exercised on the portrait and animal browser fixtures. The core and AI offline suites passed, including profile migration, recipe import, and export. These checks cover digital results.
+
 ## AI runs and compatibility
 
 Timings in Chromium are approximate measured inference times from the tested CPU. Reported totals include embedding decode/loading, session initialization and teardown. The larger imports were verified against SHA-256 and ran on the same 512 × 512 NASA fixture.

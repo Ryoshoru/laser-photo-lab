@@ -1,16 +1,20 @@
 "use strict";
 
+const DEFAULT_CONTENT = 'photo';
 const CONTENT_PROFILES = Object.freeze({
-  automatic: {fine: 0.62, broad: 0.23, floor: 2.2, ceiling: 24, detailScale: 1, contrast: 0, gamma: 1,
+  photo: {fine: 1.3, broad: 0.26, floor: 3.8, ceiling: 25,
+    hint: 'Adds local contrast and detail for portraits, scenery, and other photos.'},
+  // Keep the earlier profiles available to imported and customized recipes.
+  automatic: {name: 'Balanced', fine: 0.62, broad: 0.23, floor: 2.2, ceiling: 24, detailScale: 1, contrast: 0, gamma: 1,
     hint: 'Balances local contrast and fine detail.'},
-  people: {fine: 0.43, broad: 0.26, floor: 3.8, ceiling: 19, detailScale: 0.8, contrast: 0, gamma: 1.02,
+  people: {name: 'People', fine: 0.43, broad: 0.26, floor: 3.8, ceiling: 19, detailScale: 0.8, contrast: 0, gamma: 1.02,
     hint: 'Gentler sharpening and slightly lifted midtones for skin.'},
-  landscape: {fine: 0.81, broad: 0.38, floor: 1.8, ceiling: 29, detailScale: 1.12, contrast: 2, gamma: 1,
+  landscape: {name: 'Landscape', fine: 0.81, broad: 0.38, floor: 1.8, ceiling: 29, detailScale: 1.12, contrast: 2, gamma: 1,
     hint: 'Adds local contrast for scenery and textures.'},
-  animals: {fine: 0.85, broad: 0.25, floor: 2.5, ceiling: 26, detailScale: 1.2, contrast: 1, gamma: 1.01,
+  animals: {name: 'Animals', fine: 0.85, broad: 0.25, floor: 2.5, ceiling: 26, detailScale: 1.2, contrast: 1, gamma: 1.01,
     hint: 'Brings out fur, feathers, and other fine textures.'},
   graphics: {fine: 0, broad: 0, floor: 0, ceiling: 0, detailScale: 0, contrast: 0, gamma: 1,
-    hint: 'Keeps flat areas smooth by skipping adaptive sharpening.'},
+    hint: 'Keeps logos, illustrations, and flat areas clean without sharpening.'},
 });
 const DITHER_IDS = [...Object.keys(KERNELS), 'bayer', 'halftone', 'sketch', 'threshold'];
 const RECIPE_LIMITS = {
@@ -36,8 +40,8 @@ const MATERIAL_PRESETS = {
   leather: WOOD_PRESET, cork: WOOD_PRESET,
   slate: {basis: 'CO₂ V2 digital benchmark', detail: 92, contrast: 0, tone: BENCHMARK_LIGHT_TONE},
   glass: CLEAR_PRESET, acrylic: CLEAR_PRESET,
-  alu: {basis: 'Unmeasured starting point', detail: 68, contrast: 2},
-  tile: {basis: 'Unmeasured starting point', detail: 72, contrast: 4},
+  alu: {basis: 'Unmeasured starting point', detail: 68, contrast: 2, photoAmount: 120},
+  tile: {basis: 'Unmeasured starting point', detail: 72, contrast: 4, photoAmount: 120},
 };
 
 function processingDefaults(material, content, invert, mode = 'preset') {
@@ -45,6 +49,9 @@ function processingDefaults(material, content, invert, mode = 'preset') {
     detail: 100, algo: 'jarvis', invert};
   if (mode !== 'preset') return defaults;
   const surface = MATERIAL_PRESETS[material], subject = CONTENT_PROFILES[content];
+  if (content === DEFAULT_CONTENT) {
+    return {...defaults, detail: 150, gamma: 1.02, usRadius: 16, usAmount: surface.photoAmount ?? 200};
+  }
   return {...defaults, contrast: surface.contrast + subject.contrast, gamma: subject.gamma,
     detail: Math.round(surface.detail * subject.detailScale)};
 }

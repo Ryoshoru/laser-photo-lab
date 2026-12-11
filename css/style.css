@@ -185,9 +185,9 @@
 #polarity{margin-top:.22rem}
 .image-profiles{border:0;min-width:0;margin:.55rem 0 .7rem}
 .image-profiles legend{color:var(--dim);font-size:.86rem;margin-bottom:.28rem}
-.profile-options{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:.3rem}
-.profile-option{position:relative;grid-column:span 2;display:grid;cursor:pointer;min-width:0}
-.profile-option:nth-child(n+4){grid-column:span 3}
+.profile-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.3rem}
+.profile-option{position:relative;display:grid;cursor:pointer;min-width:0}
+#savedContentProfile{grid-column:1/-1}
 .profile-option > span{
   display:grid;justify-items:center;align-content:center;gap:.19rem;text-align:center;
   min-height:3.1rem;padding:.26rem .14rem;border:1px solid var(--line);border-radius:var(--radius);

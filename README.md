@@ -8,7 +8,7 @@ Laser Photo Lab is a material-first photo preparation app for laser engraving. I
 
 | Area | Changes from Laser Dither Studio |
 | --- | --- |
-| Photo preparation | Material presets with editable tone, detail, dither, and polarity defaults. Image profiles adjust these defaults for people, landscapes, animals, or graphics. |
+| Photo preparation | One default Photo profile for portraits, landscapes, and other photos, plus a Graphics profile for logos and illustrations. Material presets set tone and mark polarity. |
 | Engraving setup | A guided three-step workflow with expandable adjustment groups, reusable machine profiles, a 201 DPI CO₂ reference, and a density test strip for building material response curves. |
 | Preview and export | Original, grayscale, dot, and material views with side-by-side comparison. Engraving PNG, 1-bit BMP, and JPG mockups share the same engraving mask. You can adjust the mockup appearance independently. |
 | Optional AI edition | Background removal and native 2× and 4× upscaling run locally. Compare selected model results in a single before-and-after view with zoom and contrast backgrounds, undo each stage, and import optional ONNX models. |
@@ -28,13 +28,13 @@ Engraving PNG and 1-bit BMP encode black as laser on and white as laser off. A 1
 
 ## Material and image presets
 
-Choose a material and image profile. **Advanced → Tone and detail** shows the values that the preset applies. Balanced uses the material defaults. People uses gentler detail and a small midtone lift. Landscape and Animals enhance local texture. Graphics skips adaptive sharpening.
+**Photo** is the default for portraits, landscapes, animals, and other photographic subjects. It combines fine-detail enhancement with an unsharp mask tuned against a matched 201 DPI Black Slate CO₂ V2 portrait. **Graphics** turns sharpening off for logos, illustrations, and flat areas. **Advanced → Tone and detail** shows the settings, and **Advanced → Sharpening** exposes the mask radius and amount.
 
-The digital CO₂ V2 chart supports three material groups. Wood, leather, and cork share a dark-marking baseline. Birch, oak, maple, and walnut use that wood family baseline. Black slate has a light-marking preset. Glass and black acrylic share a light-marking baseline with softer detail. Use **Mirror horizontally** when the job calls for back-side orientation. Anodized aluminium and white tile have conservative starting points pending measurement. All presets start with Jarvis–Judice–Ninke, which performed well on the chart.
+The digital CO₂ V2 chart supports sharing the Photo enhancement across wood, leather, cork, black slate, glass, and black acrylic. The material still sets the tone mapping and mark polarity. Wood and its variants, leather, and cork use dark marks. Slate, glass, and black acrylic use light marks. Use **Mirror horizontally** when the job calls for back-side orientation. Anodized aluminium and white tile use a gentler mask as a starting point. Presets start with Jarvis–Judice–Ninke. The portrait and chart comparisons measure digital output.
 
 Material and image changes preserve custom tone, detail, sharpening, and dither settings. Switching the material updates polarity to match the new surface. **Reset to preset** restores the selected material and image defaults. Set crop, orientation, and dimensions in the job controls and resolution in the machine profile. An imported measured response curve takes precedence over the built-in digital tone baseline.
 
-Saved classic adaptive, manual, and legacy recipes retain their processing behavior. Select a material or image profile from classic adaptive mode to update its defaults. Use **Material + image presets** to leave Manual and load those defaults.
+Imported recipes retain their processing behavior, including the earlier Balanced, People, Landscape, and Animals profiles. The editor updates older browser-saved jobs that used the earlier defaults to Photo and keeps customized jobs as saved. Select **Photo** or use **Reset to preset** to use the new defaults for an earlier profile. Use **Material + image presets** to leave Manual and load those defaults.
 
 ## Machine profiles
 

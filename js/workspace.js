@@ -1,6 +1,7 @@
 "use strict";
 
-const SETTINGS_KEY = 'laserPhotoLab.recipe.v1';
+const SETTINGS_KEY = 'laserPhotoLab.recipe.v2';
+const PREVIOUS_SETTINGS_KEY = 'laserPhotoLab.recipe.v1';
 
 function recipeSnapshot(){
   return validateRecipe({version: 1, ...params}, MATERIALS);
@@ -10,6 +11,11 @@ function syncRecipe(){
   for (const id of ['material', 'wmm', 'hmm', 'dpi', 'algo']) $(id).value = params[id];
   for (const id of ['invert', 'lockAspect', 'mirror']) $(id).checked = params[id];
   $('recipeMode').value = params.mode;
+  const savedProfile = $('savedContentProfile');
+  const savedName = CONTENT_PROFILES[params.content].name;
+  savedProfile.hidden = !savedName;
+  savedProfile.querySelector('input').value = savedName ? params.content : '';
+  $('savedContentName').textContent = savedName ? savedName + ' (saved)' : '';
   for (const option of $('contentProfile').querySelectorAll('input')) {
     option.checked = option.value === params.content;
   }
@@ -89,6 +95,7 @@ function storeRecipe(){
 
 function selectPreset(material, content, keepAdjustments = false){
   const before = currentProcessingDefaults();
+  if (CONTENT_PROFILES[content].name) content = DEFAULT_CONTENT;
   const next = processingDefaults(material, content, MATERIALS[material].invert);
   for (const [key, value] of Object.entries(next)) {
     if (!keepAdjustments || params[key] === before[key] || key === 'invert' && material !== params.material) {
@@ -268,8 +275,20 @@ scaleControl.onchange = () => {
 };
 
 try {
-  const saved = localStorage.getItem(SETTINGS_KEY);
-  if (saved) Object.assign(params, validateRecipe(JSON.parse(saved), MATERIALS));
+  const stored = localStorage.getItem(SETTINGS_KEY);
+  const saved = stored ?? localStorage.getItem(PREVIOUS_SETTINGS_KEY);
+  if (saved) {
+    const recipe = validateRecipe(JSON.parse(saved), MATERIALS);
+    if (!stored && recipe.mode === 'preset' && CONTENT_PROFILES[recipe.content].name) {
+      const {material, content, invert} = recipe;
+      const defaults = processingDefaults(material, content, MATERIALS[material].invert);
+      if (Object.entries(defaults).every(([key, value]) => recipe[key] === value)) {
+        Object.assign(recipe, processingDefaults(material, DEFAULT_CONTENT, invert), {content: DEFAULT_CONTENT});
+      }
+    }
+    Object.assign(params, recipe);
+    if (!stored) localStorage.setItem(SETTINGS_KEY, JSON.stringify(recipe));
+  }
 } catch {}
 syncRecipe();
 selectView('material');

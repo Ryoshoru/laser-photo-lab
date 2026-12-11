@@ -24,22 +24,30 @@ function syncRecipe(){
   updateInfo();
 }
 
+function currentProcessingDefaults() {
+  const {material, content, mode} = params;
+  return processingDefaults(material, content, MATERIALS[material].invert, mode);
+}
+
 function updateRecipeInfo(){
-  const customized = params.detail !== 100 || params.brightness !== 0 || params.contrast !== 0 ||
-    params.gamma !== 1 || params.usRadius !== 0 || params.usAmount !== 0 ||
-    params.invert !== MATERIALS[params.material].invert || params.algo !== 'jarvis';
-  $('recipeState').textContent = params.mode === 'legacy' ?
+  const {material, content, mode} = params;
+  const adaptive = mode === 'preset' || mode === 'automatic';
+  const customized = Object.entries(currentProcessingDefaults()).some(([key, value]) => params[key] !== value);
+  $('recipeState').textContent = mode === 'legacy' ?
     (Object.entries(LEGACY_SLATE).every(([key, value]) => params[key] === value)
       ? 'Legacy method · 180 × 186.9 mm at 201 DPI' : 'Legacy method · customized') :
-    customized ? 'Customized recipe' : '';
-  $('contentProfile').disabled = $('detail').disabled = $('detailN').disabled = params.mode !== 'automatic';
-  const swatch = MATERIALS[params.material].swatch || '#7c7261';
-  $('materialSwatch').style.background = swatch;
-  let tone = MATERIALS[params.material].invert ? 'Light marks' : 'Dark marks';
-  if (params.invert !== MATERIALS[params.material].invert) tone += ' · inversion overridden';
-  const custom = params.mode !== 'legacy' && params.materialCurves[params.material];
-  $('polarity').textContent = tone + (custom ? ' · calibrated response' : '');
-  $('markColor').value = params.markColor || MATERIALS[params.material].burn;
+    mode === 'preset' ? (customized ? 'Preset with custom adjustments' : 'Using material and image preset defaults') :
+    mode === 'automatic' ? 'Classic adaptive settings. Choose a material or image profile to use the new presets.' :
+    'Manual settings';
+  $('contentProfile').disabled = $('detail').disabled = $('detailN').disabled = !adaptive;
+  $('profileReadout').textContent = adaptive ? CONTENT_PROFILES[content].hint : '';
+  $('materialSwatch').style.background = MATERIALS[material].swatch || '#7c7261';
+  const tone = params.invert ? 'Light marks' : 'Dark marks';
+  const polarity = params.invert !== MATERIALS[material].invert ? tone + ' (overridden)' : tone;
+  const custom = mode !== 'legacy' && params.materialCurves[material];
+  const basis = custom ? 'Calibrated response' : mode === 'preset' ? MATERIAL_PRESETS[material].basis : '';
+  $('polarity').textContent = basis ? polarity + ' · ' + basis : polarity;
+  $('markColor').value = params.markColor || MATERIALS[material].burn;
   syncMachineProfile();
 }
 
@@ -79,12 +87,39 @@ function storeRecipe(){
   storeMachineProfiles();
 }
 
+function selectPreset(material, content, keepAdjustments = false){
+  const before = currentProcessingDefaults();
+  const next = processingDefaults(material, content, MATERIALS[material].invert);
+  for (const [key, value] of Object.entries(next)) {
+    if (!keepAdjustments || params[key] === before[key] || key === 'invert' && material !== params.material) {
+      params[key] = value;
+    }
+  }
+  Object.assign(params, {material, content, mode: 'preset'});
+  syncRecipe();
+  storeRecipe();
+  scheduleRender();
+}
+
 bindSlider('detail');
-$('contentProfile').onchange = e => {
-  params.content = e.target.value;
+$('material').onchange = e => {
+  const material = e.target.value;
+  if (params.mode !== 'manual') {
+    selectPreset(material, params.content, params.mode !== 'legacy');
+    return;
+  }
+  params.material = material;
+  params.invert = MATERIALS[material].invert;
+  syncRecipe();
+  storeRecipe();
   scheduleRender();
 };
+$('contentProfile').onchange = e => selectPreset(params.material, e.target.value, true);
 $('recipeMode').onchange = e => {
+  if (e.target.value === 'preset') {
+    selectPreset(params.material, params.content);
+    return;
+  }
   if (e.target.value === 'legacy') {
     Object.assign(params, LEGACY_SLATE, {rotation: 0});
     state.prepared = null;
@@ -93,16 +128,10 @@ $('recipeMode').onchange = e => {
     params.mode = e.target.value;
   }
   syncRecipe();
+  storeRecipe();
   scheduleRender();
 };
-$('btnResetAdj').addEventListener('click', () => {
-  params.mode = 'automatic';
-  params.detail = 100;
-  params.invert = MATERIALS[params.material].invert;
-  params.algo = 'jarvis';
-  syncRecipe();
-  scheduleRender();
-});
+$('btnResetAdj').onclick = () => selectPreset(params.material, params.content);
 $('mirror').onchange = e => { params.mirror = e.target.checked; scheduleRender(); };
 $('btnRotate').onclick = () => {
   if (!state.source) return;
@@ -206,9 +235,9 @@ $('recipeInput').onchange = async e => {
   } catch (error) { reportError('Could not import recipe. ' + error.message); }
 };
 
-for (const id of ['material', 'contentProfile', 'recipeMode', 'mirror', 'lockAspect', 'wmm', 'hmm',
-  'dpi', 'interval', 'invert', 'algo', 'btnResetAdj', ...['detail', 'brightness', 'contrast', 'gamma', 'usRadius', 'usAmount'].flatMap(id => [id, id + 'N'])]){
-  $(id).addEventListener(id === 'btnResetAdj' ? 'click' : 'change', storeRecipe);
+for (const id of ['mirror', 'lockAspect', 'wmm', 'hmm',
+  'dpi', 'interval', 'invert', 'algo', ...['detail', 'brightness', 'contrast', 'gamma', 'usRadius', 'usAmount'].flatMap(id => [id, id + 'N'])]){
+  $(id).addEventListener('change', storeRecipe);
 }
 
 const ADVANCED_KEY = 'laserPhotoLab.advanced';

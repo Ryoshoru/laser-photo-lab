@@ -730,7 +730,7 @@ function openPreparation(task){
   $('prepareTitle').textContent = upscaling ? 'Upscale image' : 'Remove background';
   refreshAi();
   $('prepareDialog').showModal();
-  if (params.mode === 'legacy') aiStatus('Choose Automatic or Manual to prepare an image with AI.');
+  if (params.mode === 'legacy') aiStatus('Choose Material + image presets or Manual to use AI preparation.');
   if (!prep.input) prepareInput();
   else if ($('aiView').value === 'material') updateReview();
 }

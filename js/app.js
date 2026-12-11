@@ -22,13 +22,12 @@ const state = {
 };
 
 const params = {
-  material: 'wood', previewMat: true, invert: false,
+  material: 'wood', previewMat: true,
+  ...processingDefaults('wood', 'automatic', MATERIALS.wood.invert),
   wmm: 100, hmm: 100, lockAspect: true, dpi: 254,
-  brightness: 0, contrast: 0, gamma: 1,
-  usRadius: 0, usAmount: 0,
-  algo: 'jarvis', zoom: 'fit',
+  zoom: 'fit',
   boardOn: false, boardW: 300, boardH: 200, posX: 0, posY: 0, boardPreview: false,
-  engrave: true, mode: 'automatic', content: 'automatic', detail: 100,
+  engrave: true, mode: 'preset', content: 'automatic',
   mirror: false, rotation: 0, view: 'material', materialCurves: {},
   spotMm: 0.26, markColor: null, markStrength: 1, textureScale: 1, textureRotate: false,
 };
@@ -1129,25 +1128,10 @@ function bindSlider(name){
   };
   sl.addEventListener('input', () => set(parseFloat(sl.value)));
   nb.addEventListener('change', () => set(parseFloat(nb.value)||0));
-  return set;
 }
-const setBrightness = bindSlider('brightness');
-const setContrast   = bindSlider('contrast');
-const setGamma      = bindSlider('gamma');
-const setUsRadius   = bindSlider('usRadius');
-const setUsAmount   = bindSlider('usAmount');
 
-$('btnResetAdj').onclick = () => {
-  setBrightness(0); setContrast(0); setGamma(1); setUsRadius(0); setUsAmount(0);
-};
+for (const name of ['brightness', 'contrast', 'gamma', 'usRadius', 'usAmount']) bindSlider(name);
 
-$('material').onchange = e => {
-  if (params.mode === 'legacy') { params.mode = 'manual'; $('recipeMode').value = 'manual'; }
-  params.material = e.target.value;
-  params.invert = MATERIALS[params.material].invert;
-  $('invert').checked = params.invert;
-  scheduleRender();
-};
 $('previewMat').onchange = e => selectView(e.target.checked ? 'material' : 'dots');
 $('btnEngrave').onclick = () => {
   selectView(params.view === 'material' ? 'materialDots' : 'material');

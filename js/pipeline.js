@@ -1,11 +1,16 @@
 "use strict";
 
 const CONTENT_PROFILES = Object.freeze({
-  automatic: {fine: 0.62, broad: 0.23, floor: 2.2, ceiling: 24},
-  people: {fine: 0.43, broad: 0.26, floor: 3.8, ceiling: 19},
-  landscape: {fine: 0.81, broad: 0.38, floor: 1.8, ceiling: 29},
-  animals: {fine: 0.85, broad: 0.25, floor: 2.5, ceiling: 26},
-  graphics: {fine: 0, broad: 0, floor: 0, ceiling: 0},
+  automatic: {fine: 0.62, broad: 0.23, floor: 2.2, ceiling: 24, detailScale: 1, contrast: 0, gamma: 1,
+    hint: 'Balances local contrast and fine detail.'},
+  people: {fine: 0.43, broad: 0.26, floor: 3.8, ceiling: 19, detailScale: 0.8, contrast: 0, gamma: 1.02,
+    hint: 'Gentler sharpening and slightly lifted midtones for skin.'},
+  landscape: {fine: 0.81, broad: 0.38, floor: 1.8, ceiling: 29, detailScale: 1.12, contrast: 2, gamma: 1,
+    hint: 'Adds local contrast for scenery and textures.'},
+  animals: {fine: 0.85, broad: 0.25, floor: 2.5, ceiling: 26, detailScale: 1.2, contrast: 1, gamma: 1.01,
+    hint: 'Brings out fur, feathers, and other fine textures.'},
+  graphics: {fine: 0, broad: 0, floor: 0, ceiling: 0, detailScale: 0, contrast: 0, gamma: 1,
+    hint: 'Keeps flat areas smooth by skipping adaptive sharpening.'},
 });
 const DITHER_IDS = [...Object.keys(KERNELS), 'bayer', 'halftone', 'sketch', 'threshold'];
 const RECIPE_LIMITS = {
@@ -19,6 +24,31 @@ const LEGACY_SLATE = Object.freeze({
   brightness: 0, contrast: 9, gamma: 1, usRadius: 30, usAmount: 70, algo: 'jarvis', detail: 100,
 });
 
+// Approximate the 201 DPI chart's flat and ramp regions with gentler endpoints.
+const BENCHMARK_WOOD_TONE = [[0, 0], [32, 32.2], [224, 227], [232, 235.4], [240, 250], [255, 255]];
+const BENCHMARK_LIGHT_TONE = [[0, 0], [8, 3], [16, 13.8], [32, 32.2], [224, 227], [244, 248], [255, 255]];
+const WOOD_PRESET = {basis: 'CO₂ V2 digital benchmark', detail: 76, contrast: 0, tone: BENCHMARK_WOOD_TONE};
+const WOOD_VARIANT_PRESET = {...WOOD_PRESET, basis: 'Wood family baseline'};
+const CLEAR_PRESET = {basis: 'CO₂ V2 digital benchmark', detail: 60, contrast: 0, tone: BENCHMARK_LIGHT_TONE};
+const MATERIAL_PRESETS = {
+  wood: WOOD_PRESET,
+  birch: WOOD_VARIANT_PRESET, oak: WOOD_VARIANT_PRESET, maple: WOOD_VARIANT_PRESET, walnut: WOOD_VARIANT_PRESET,
+  leather: WOOD_PRESET, cork: WOOD_PRESET,
+  slate: {basis: 'CO₂ V2 digital benchmark', detail: 92, contrast: 0, tone: BENCHMARK_LIGHT_TONE},
+  glass: CLEAR_PRESET, acrylic: CLEAR_PRESET,
+  alu: {basis: 'Unmeasured starting point', detail: 68, contrast: 2},
+  tile: {basis: 'Unmeasured starting point', detail: 72, contrast: 4},
+};
+
+function processingDefaults(material, content, invert, mode = 'preset') {
+  const defaults = {brightness: 0, contrast: 0, gamma: 1, usRadius: 0, usAmount: 0,
+    detail: 100, algo: 'jarvis', invert};
+  if (mode !== 'preset') return defaults;
+  const surface = MATERIAL_PRESETS[material], subject = CONTENT_PROFILES[content];
+  return {...defaults, contrast: surface.contrast + subject.contrast, gamma: subject.gamma,
+    detail: Math.round(surface.detail * subject.detailScale)};
+}
+
 function clamp(value, min, max) {
   return Math.min(max, Math.max(min, value));
 }
@@ -26,7 +56,7 @@ function clamp(value, min, max) {
 function validateRecipe(recipe, materials) {
   if (recipe?.version !== 1 || !Object.hasOwn(materials, recipe.material) ||
       !Object.hasOwn(CONTENT_PROFILES, recipe.content) ||
-      !['automatic', 'manual', 'legacy'].includes(recipe.mode) || !DITHER_IDS.includes(recipe.algo)) {
+      !['preset', 'automatic', 'manual', 'legacy'].includes(recipe.mode) || !DITHER_IDS.includes(recipe.algo)) {
     throw new Error('Unsupported recipe version, material, profile or algorithm.');
   }
   const clean = {
@@ -116,6 +146,17 @@ function adaptiveEnhance(gray, mask, weight, W, H, p, stats) {
   }
 }
 
+function interpolateTone(points){
+  const lut = new Float32Array(256);
+  let segment = 1;
+  for (let i = 0; i < lut.length; i++) {
+    while (i > points[segment][0]) segment++;
+    const [x0, y0] = points[segment - 1], [x1, y1] = points[segment];
+    lut[i] = y0 + (y1 - y0) * (i - x0) / (x1 - x0);
+  }
+  return lut;
+}
+
 function inverseResponse(points){
   const lut = new Float32Array(256);
   let segment = 1;
@@ -126,6 +167,12 @@ function inverseResponse(points){
     lut[i] = 255 * (c0 + (c1 - c0) * (target - r0) / (r1 - r0));
   }
   return lut;
+}
+
+function sampleTone(lut, value){
+  const lower = Math.floor(value);
+  const upper = Math.min(255, lower + 1);
+  return lut[lower] + (lut[upper] - lut[lower]) * (value - lower);
 }
 
 function processRaster(pixels, W, H, p) {
@@ -153,7 +200,7 @@ function processRaster(pixels, W, H, p) {
   const weight = transparent && !legacy ? new Float32Array(count) : null;
   if (weight) for (let i = 0; i < count; i++) weight[i] = pixels[4 * i + 3] / 255;
 
-  if (total && p.mode === 'automatic') adaptiveEnhance(gray, mask, weight, W, H, p, stats);
+  if (total && ['preset', 'automatic'].includes(p.mode)) adaptiveEnhance(gray, mask, weight, W, H, p, stats);
 
   const factor = (259 * (p.contrast + 255)) / (255 * (259 - p.contrast));
   const toneCurve = v => 255 * Math.pow(clamp(factor * (v - 128) + 128 + p.brightness, 0, 255) / 255, 1 / p.gamma);
@@ -178,16 +225,17 @@ function processRaster(pixels, W, H, p) {
 
   const enhanced = new Uint8ClampedArray(gray);
   const points = !legacy && p.materialCurves?.[p.material];
+  // Measured material curves map coverage to physical response. The chart baseline
+  // maps tone to digital luminance and is only used without a calibration curve.
+  const benchmarkTone = !points && p.mode === 'preset' && MATERIAL_PRESETS[p.material].tone;
+  const toneBaseline = benchmarkTone ? interpolateTone(benchmarkTone) : null;
   const response = points ? inverseResponse(points) : null;
   for (let i = 0; i < count; i++) {
-    let desiredCoverage = p.invert ? gray[i] : 255 - gray[i];
-    if (response) {
-      const lower = Math.floor(desiredCoverage);
-      const upper = Math.min(255, lower + 1);
-      desiredCoverage = response[lower] + (response[upper] - response[lower]) * (desiredCoverage - lower);
-    }
+    const tone = toneBaseline ? sampleTone(toneBaseline, gray[i]) : gray[i];
+    let desiredCoverage = p.invert ? tone : 255 - tone;
+    if (response) desiredCoverage = sampleTone(response, desiredCoverage);
     if (weight) desiredCoverage *= weight[i];
-    gray[i] = p.invert || weight || response ? 255 - desiredCoverage : gray[i];
+    gray[i] = p.invert || weight || response || toneBaseline ? 255 - desiredCoverage : gray[i];
   }
   const coverage = Uint8ClampedArray.from(gray, (value, index) => mask[index] ? 255 - value : 0);
   let burn;

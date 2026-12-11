@@ -164,7 +164,7 @@ async function coreChecks(page){
   if (config.benchmark) {
     await page.evaluate(()=>{
       Object.assign(params,{wmm:180,hmm:186.9,dpi:201,lockAspect:false,mode:'automatic',content:'automatic',
-        brightness:0,contrast:0,gamma:1,detail:100,usAmount:0,usRadius:0,mirror:false,rotation:0,boardOn:false});
+        mirror:false,rotation:0,boardOn:false});
       syncRecipe();
     });
     await openImage(page,config.benchmark);
@@ -172,8 +172,12 @@ async function coreChecks(page){
     for (const [material,algorithms] of [
       ['slate',['jarvis','stucki','atkinson']], ['wood',['jarvis']], ['glass',['jarvis']],
     ]) {
-      await page.selectOption('#material',material);
-      await page.evaluate(m=>{params.mirror=m==='glass';scheduleRender()},material);
+      await page.evaluate(material=>{
+        Object.assign(params, processingDefaults(material, 'automatic', MATERIALS[material].invert, 'automatic'),
+          {material, mode:'automatic', mirror:material==='glass'});
+        syncRecipe();
+        scheduleRender();
+      },material);
       for (const algo of algorithms) {
         await expose(page,'algo');
         await page.selectOption('#algo',algo);
@@ -183,11 +187,95 @@ async function coreChecks(page){
         await download(page,'#btnExport',key+'.png');
       }
     }
+    for (const material of ['wood','slate','glass']) {
+      await page.selectOption('#material',material);
+      await page.locator('#btnResetAdj').click();
+      await page.evaluate(material=>{params.mirror=material==='glass';scheduleRender()},material);
+      await waitRender(page);
+      const key = material + '-preset';
+      benchmark[key] = await stats(page);
+      await download(page,'#btnExport',key+'.png');
+    }
     await page.evaluate(()=>{params.wmm=360;params.hmm=373.8;scheduleRender()});
     await waitRender(page);
     benchmark['8mp'] = await stats(page);
     console.log(JSON.stringify({sample,legacy,benchmark},null,2));
   }
+}
+
+async function presetChecks(page){
+  await page.reload();
+  await openImage(page,fixture('astronaut.png'));
+  await page.selectOption('#machineProfile','282');
+  await page.selectOption('#material','slate');
+  await expose(page,'recipeMode');
+  await page.locator('#btnResetAdj').click();
+  await page.locator('.profile-option').filter({hasText:'Balanced'}).click();
+  await waitRender(page);
+  const balanced = await stats(page);
+  const dimensions = () => page.evaluate(() => [params.wmm,params.hmm,params.dpi,params.spotMm,params.mirror,params.rotation]);
+  const startingDimensions = await dimensions();
+  assert.equal(await page.locator('#detailN').inputValue(),'92');
+  assert.equal(await page.locator('#gammaN').inputValue(),'1');
+
+  await page.locator('.profile-option').filter({hasText:'People'}).click();
+  await waitRender(page);
+  assert.notEqual((await stats(page)).burn,balanced.burn);
+  assert.equal(await page.locator('#detailN').inputValue(),'74');
+  assert.equal(await page.locator('#gammaN').inputValue(),'1.02');
+  assert.deepEqual(await dimensions(),startingDimensions);
+  const brightness = page.locator('#brightnessN');
+  await brightness.fill('7');
+  await brightness.press('Tab');
+  await page.locator('.profile-option').filter({hasText:'Landscape'}).click();
+  assert.equal(await brightness.inputValue(),'7');
+  assert.equal(await page.locator('#detailN').inputValue(),'103');
+  assert.equal(await page.locator('#contrastN').inputValue(),'2');
+
+  for (const option of await page.locator('#material option').all()) {
+    const material = await option.getAttribute('value');
+    await page.selectOption('#material',material);
+    assert.deepEqual(await dimensions(),startingDimensions);
+    assert.equal(await brightness.inputValue(),'7');
+    assert.equal(await page.locator('#invert').isChecked(),await page.evaluate(m=>MATERIALS[m].invert,material));
+    assert.ok((await page.locator('#polarity').textContent()).includes(await page.evaluate(m=>MATERIAL_PRESETS[m].basis,material)));
+  }
+  await page.locator('#btnResetAdj').click();
+  assert.equal(await brightness.inputValue(),'0');
+  assert.deepEqual(await dimensions(),startingDimensions);
+  await page.locator('.profile-option').filter({hasText:'Graphics'}).click();
+  assert.equal(await page.locator('#detailN').inputValue(),'0');
+
+  await page.selectOption('#recipeMode','manual');
+  assert.ok(await page.locator('#contentProfile input').first().isDisabled());
+  await page.selectOption('#material','wood');
+  assert.equal(await page.locator('#recipeMode').inputValue(),'manual');
+  assert.equal(await page.locator('#detailN').inputValue(),'0');
+  await page.selectOption('#recipeMode','preset');
+  await page.locator('.profile-option').filter({hasText:'Balanced'}).click();
+  assert.equal(await page.locator('#detailN').inputValue(),'76');
+
+  // A calibration curve supersedes the reference tone mapping.
+  assert.deepEqual(await page.evaluate(() => {
+    const rgba = new Uint8ClampedArray([240,240,240,255]);
+    const recipe = {...params, material:'wood', content:'graphics'};
+    return [
+      processRaster(rgba,1,1,recipe).coverage[0],
+      processRaster(rgba,1,1,{...recipe,materialCurves:{wood:[[0,0],[1,1]]}}).coverage[0],
+      processRaster(rgba,1,1,{...recipe,mode:'automatic'}).coverage[0],
+    ];
+  }),[5,15,15]);
+
+  await expose(page,'btnRecipeSave');
+  const saved = await download(page,'#btnRecipeSave','wood-preset-recipe.json');
+  assert.equal(JSON.parse(saved).mode,'preset');
+  await page.selectOption('#material','slate');
+  await page.locator('#recipeInput').setInputFiles(path.join(config.output,'wood-preset-recipe.json'));
+  await page.waitForFunction(()=>$('material').value==='wood' && $('detailN').value==='76');
+  await page.reload();
+  assert.equal(await page.locator('#material').inputValue(),'wood');
+  assert.equal(await page.locator('#detailN').inputValue(),'76');
+  assert.equal(await page.locator('#machineProfile').inputValue(),'282');
 }
 
 async function machineChecks(page){
@@ -378,6 +466,7 @@ async function aiChecks(page){
     if (config.edition.endsWith('-ai')) await aiChecks(page);
     else {
       await coreChecks(page);
+      await presetChecks(page);
       await machineChecks(page);
     }
     await page.setViewportSize({width:390,height:700});

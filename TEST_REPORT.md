@@ -46,6 +46,22 @@ Re-ran the supplied analysis on the unmodified benchmark assets. It reproduced t
 
 Both JJN and Stucki met the two-point midtone target on this chart. JJN preserved the stripe direction. Its strongest 64→192 boundary still reached about 0% and 99% normalized luminance in the two immediate 2 px measurement bins. Edge clipping and stripe saturation remain tuning targets. Noise is measured on the digital raster, including dither energy. The source-pair samples use the NASA Eileen Collins photograph and the CC0 Chelsea cat photograph. The slate mockup retains eyes, hair, suit and helmet structure. The wood cat mockup shows fur and whiskers, with limited shadow separation in the darkest eye regions. Observations from two photographs and a composite chart cannot establish broad print quality. There are no physical test engravings in these results.
 
+## Material preset recheck
+
+11 December 2026
+
+Re-ran the handoff analyzer from the seven actual PNGs. Every regenerated JSON field matched the handoff results. An independent comparison tested all combinations of polarity and horizontal mirroring against the original chart. Wood, leather, and cork are identical after decoding. Glass and acrylic are identical, and their best alignment requires horizontal reflection. Slate and the wood group align without reflection. Slate and the glass group require luminance inversion to compare their tones with the source. The six labeled CO₂ V2 files are 1424 × 1479 at nominal 201 DPI. The OneClick file is 1124 × 1167, has different density, and lacks a CO₂ V2 identifier.
+
+The new balanced presets use gently interpolated chart tone baselines and keep the original correct stripe phase. The measurements below use the original chart on its exact grid with the glass result mirrored for comparison. These are digital fit results on the calibration chart.
+
+| New preset | Max midtone patch error, gray 32–224 | Signed low-contrast 1 px stripe modulation | Noise after σ = 2 px smoothing |
+| --- | ---: | ---: | ---: |
+| Wood | 0.26 pp | +89.12 pp | 1.257% |
+| Black slate | 0.26 pp | +92.50 pp | 1.277% |
+| Glass | 0.26 pp | +91.46 pp | 1.219% |
+
+The new user-supplied portrait PNG is 1424 × 1479 at nominal 201 DPI. Its embedded workflow records 2× upscale, resize, then Black Slate / CO₂ V2. The PNG has a transparent cutout background with partial opacity near the subject. It provides a visual reference for real content. A matched comparison requires the corresponding input portrait and comparable upscale and alpha handling. Validation for these presets is limited to digital exports.
+
 ## AI runs and compatibility
 
 Timings in Chromium are approximate measured inference times from the tested CPU. Reported totals include embedding decode/loading, session initialization and teardown. The larger imports were verified against SHA-256 and ran on the same 512 × 512 NASA fixture.

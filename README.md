@@ -8,7 +8,7 @@ Laser Photo Lab is a material-first photo preparation app for laser engraving. I
 
 | Area | Changes from Laser Dither Studio |
 | --- | --- |
-| Photo preparation | Material-aware automatic tone and detail processing, plus profiles for people, landscapes, animals, and line art. Manual controls remain available, with a legacy slate portrait preset for the reference settings. |
+| Photo preparation | Material presets with editable tone, detail, dither, and polarity defaults. Image profiles adjust these defaults for people, landscapes, animals, or graphics. |
 | Engraving setup | A guided three-step workflow with expandable adjustment groups, reusable machine profiles, a 201 DPI CO₂ reference, and a density test strip for building material response curves. |
 | Preview and export | Original, grayscale, dot, and material views with side-by-side comparison. Engraving PNG, 1-bit BMP, and JPG mockups share the same engraving mask. You can adjust the mockup appearance independently. |
 | Optional AI edition | Background removal and 4× upscaling run locally. Compare selected model results in a single before-and-after view with zoom and contrast backgrounds, undo each stage, and import optional ONNX models. |
@@ -19,12 +19,22 @@ The fork retains the upstream dither algorithms, cropping, and board placement. 
 ## Quick start
 
 1. **Prepare the photo.** Open, drop, or paste a photo. Crop and orient it, then use **Remove background** in the AI edition if you want a cutout.
-2. **Set up the engraving.** Choose the material and image profile. Enter the finished dimensions and select your machine profile.
+2. **Set up the engraving.** Choose the material and image profile to load their processing defaults. Enter the finished dimensions and select your machine profile.
 3. **Review and export.** Inspect the material preview or switch to **Dots** to see the engraving mask. In the AI edition, use **Upscale image** here if the source is small for your chosen dimensions. Use the floating **Engraving PNG** button below the preview and check the file’s size and polarity in LightBurn before enabling **Pass-Through**. [LightBurn Image Mode reference](https://docs.lightburnsoftware.com/latest/Reference/CutSettingsEditor/ImageMode/#pass-through)
 
 **More** in the floating bar offers material mockups and 1-bit BMP. **Fit** recenters the preview. Turn on **Advanced** in the header to reveal resolution, tone, sharpening, dithering, calibration, text, and workpiece controls. Use **UI Scale** in the header to change the size of the controls without changing the engraving dimensions.
 
 Engraving PNG and 1-bit BMP encode black as laser on and white as laser off. A 1424 × 1479 export at 201 DPI has a physical size of about 179.95 × 186.90 mm. PNG pixels-per-metre rounding represents approximately 200.99 DPI when decoded. The output caps are 32 MP and 16,000 px per side.
+
+## Material and image presets
+
+Choose a material and image profile. **Advanced → Tone and detail** shows the values that the preset applies. Balanced uses the material defaults. People uses gentler detail and a small midtone lift. Landscape and Animals enhance local texture. Graphics skips adaptive sharpening.
+
+The digital CO₂ V2 chart supports three material groups. Wood, leather, and cork share a dark-marking baseline. Birch, oak, maple, and walnut use that wood family baseline. Black slate has a light-marking preset. Glass and black acrylic share a light-marking baseline with softer detail. Use **Mirror horizontally** when the job calls for back-side orientation. Anodized aluminium and white tile have conservative starting points pending measurement. All presets start with Jarvis–Judice–Ninke, which performed well on the chart.
+
+Material and image changes preserve custom tone, detail, sharpening, and dither settings. Switching the material updates polarity to match the new surface. **Reset to preset** restores the selected material and image defaults. Set crop, orientation, and dimensions in the job controls and resolution in the machine profile. An imported measured response curve takes precedence over the built-in digital tone baseline.
+
+Saved classic adaptive, manual, and legacy recipes retain their processing behavior. Select a material or image profile from classic adaptive mode to update its defaults. Use **Material + image presets** to leave Manual and load those defaults.
 
 ## Machine profiles
 
@@ -32,7 +42,7 @@ Under **Machine profile → Manage**, save a named resolution and estimated prev
 
 ## Slate reference and recipes
 
-**Tone and detail → Slate / Portrait – legacy reference** loads the screenshot settings. It sets black slate, inversion, 180 × 186.9 mm, 201 DPI, brightness 0, contrast +9, gamma 1, upstream unsharp radius 30 px and gain 70%, and Jarvis–Judice–Ninke dithering. It uses the original opaque-image processing order. Reapplying the recipe resets those values. **Reset adjustments** returns to Automatic and retains the current material, crop and dimensions. Manual mode gives direct access to the adjustment and dither controls.
+**Tone and detail → Slate / Portrait – legacy reference** loads the screenshot settings. It sets black slate, inversion, 180 × 186.9 mm, 201 DPI, brightness 0, contrast +9, gamma 1, upstream unsharp radius 30 px and gain 70%, and Jarvis–Judice–Ninke dithering. It uses the original opaque-image processing order. Reapplying the recipe resets those values. **Reset to preset** returns to the selected material and image defaults and retains the current crop and dimensions. Manual mode gives direct access to the adjustment and dither controls.
 
 Use **Save recipe JSON** and **Import recipe** under **Advanced → Recipes and calibration** to move settings between copies. The app attempts to remember the last recipe locally. File-origin storage is browser dependent. Recipe files contain settings and AI provenance. Photos, cutouts, AI weights and crop coordinates are separate from recipe files.
 

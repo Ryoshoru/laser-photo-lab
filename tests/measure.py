@@ -69,6 +69,7 @@ def analyze(root, source, regions, reference):
     x, y, X, Y = noise_box
     noise_roi = np.s_[y + 25:Y - 25, x + 25:X - 25]
     for stem, group in (
+        ("wood-preset", "wood"), ("slate-preset", "black slate"), ("glass-preset", "glass"),
         ("wood-jarvis", "wood"), ("slate-jarvis", "black slate"),
         ("glass-jarvis", "glass"), ("slate-stucki", "black slate"), ("slate-atkinson", "black slate"),
     ):

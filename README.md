@@ -9,9 +9,9 @@ Laser Photo Lab is a material-first photo preparation app for laser engraving. I
 | Area | Changes from Laser Dither Studio |
 | --- | --- |
 | Photo preparation | Material-aware automatic tone and detail processing, plus profiles for people, landscapes, animals, and line art. Manual controls remain available, with a legacy slate portrait preset for the reference settings. |
-| Engraving setup | A guided three-step workflow with optional advanced controls, reusable machine profiles, a 201 DPI CO₂ reference, and a density test strip for building material response curves. |
+| Engraving setup | A guided three-step workflow with expandable adjustment groups, reusable machine profiles, a 201 DPI CO₂ reference, and a density test strip for building material response curves. |
 | Preview and export | Original, grayscale, dot, and material views with side-by-side comparison. Engraving PNG, 1-bit BMP, and JPG mockups share the same engraving mask. You can adjust the mockup appearance independently. |
-| Optional AI edition | Background removal and 4× upscaling run locally. Compare model results with synchronized zoom and selectable contrast backgrounds, undo each stage, and import optional ONNX models. |
+| Optional AI edition | Background removal and 4× upscaling run locally. Compare selected model results in a single before-and-after view with zoom and contrast backgrounds, undo each stage, and import optional ONNX models. |
 | Validation | Offline browser tests and comparison against measured CO₂ V2 exports. The legacy slate recipe reproduced the upstream test fixture pixel for pixel at 201 DPI. |
 
 The fork retains the upstream dither algorithms, cropping, and board placement. See the [test report](TEST_REPORT.md) for model compatibility, digital benchmark results, and pending machine validation.
@@ -22,17 +22,17 @@ The fork retains the upstream dither algorithms, cropping, and board placement. 
 2. **Set up the engraving.** Choose the material and image profile. Enter the finished dimensions and select your machine profile.
 3. **Review and export.** Inspect the material preview or switch to **Dots** to see the engraving mask. In the AI edition, use **Upscale image** here if the source is small for your chosen dimensions. Export the engraving PNG and check its size and polarity in LightBurn before enabling **Pass-Through**. [LightBurn Image Mode reference](https://docs.lightburnsoftware.com/latest/Reference/CutSettingsEditor/ImageMode/#pass-through)
 
-Use **Advanced** to show processing adjustments, dither algorithms, calibration, text and workpiece controls, and additional exporters.
+Open the adjustment groups in the sidebar for tone, sharpening, dithering, calibration, text, placement, and more export formats. Use **UI Scale** in the header to change the size of the controls without changing the engraving dimensions.
 
 Engraving PNG and 1-bit BMP encode black as laser on and white as laser off. A 1424 × 1479 export at 201 DPI has a physical size of about 179.95 × 186.90 mm. PNG pixels-per-metre rounding represents approximately 200.99 DPI when decoded. The output caps are 32 MP and 16,000 px per side.
 
 ## Machine profiles
 
-Under **Machine profile → Manage**, save a named resolution and estimated preview spot size. Apply that profile to another job or export its JSON and import it on another device. Applying a profile leaves the job dimensions, material, and image adjustments intact. The equivalent line interval is calculated from DPI. The spot size is used in the material preview. For material curves, image adjustments, and job dimensions, use the separate recipe JSON under **Advanced → Export options**.
+Under **Machine profile → Manage**, save a named resolution and estimated preview spot size. Apply that profile to another job or export its JSON and import it on another device. Applying a profile leaves the job dimensions, material, and image adjustments intact. The equivalent line interval is calculated from DPI. The spot size is used in the material preview. For material curves, image adjustments, and job dimensions, use the separate recipe JSON under **Export options**.
 
 ## Slate reference and recipes
 
-**Advanced processing → Slate / Portrait – legacy reference** loads the screenshot settings. It sets black slate, inversion, 180 × 186.9 mm, 201 DPI, brightness 0, contrast +9, gamma 1, upstream unsharp radius 30 px and gain 70%, and Jarvis–Judice–Ninke dithering. It uses the original opaque-image processing order. Reapplying the recipe resets those values. **Reset adjustments** returns to Automatic and retains the current material, crop and dimensions. Manual mode gives direct access to the adjustment and dither controls.
+**Tone and detail → Slate / Portrait – legacy reference** loads the screenshot settings. It sets black slate, inversion, 180 × 186.9 mm, 201 DPI, brightness 0, contrast +9, gamma 1, upstream unsharp radius 30 px and gain 70%, and Jarvis–Judice–Ninke dithering. It uses the original opaque-image processing order. Reapplying the recipe resets those values. **Reset adjustments** returns to Automatic and retains the current material, crop and dimensions. Manual mode gives direct access to the adjustment and dither controls.
 
 Use **Save recipe JSON** and **Import recipe** under **Export options** to move settings between copies. The app attempts to remember the last recipe locally. File-origin storage is browser dependent. Recipe files contain settings and AI provenance. Photos, cutouts, AI weights and crop coordinates are separate from recipe files.
 
@@ -49,11 +49,11 @@ The **Density test strip** exports nine known mark-density patches at the curren
 
 ## Optional offline AI edition
 
-Open `laser-photo-lab-ai.html` and choose **Remove background** under **Prepare the photo**. Run the automatic option or choose **Compare models**. Inspect the result beside the original, zoom into the edges, and switch between checkerboard, white, and black backgrounds. Drag zoomed previews to pan both together. Choose **Use this result** to apply a candidate to the engraving. The same review controls are available for **Upscale image** under **Review & export**.
+Open `laser-photo-lab-ai.html` and choose **Remove background** under **Prepare the photo**. Check the models you want to try and choose **Run selected**. Hover over a model or select its info button to see what it is suited to. Choose a result below the preview and drag the divider to compare it with the original. Zoom and pan to inspect the edges, and switch between checkerboard, white, and black backgrounds. Choose **Use this result** to apply a candidate to the engraving. The same review controls are available for **Upscale image** under **Review & export**.
 
-**Advanced → Processing options** exposes model selection, comparison choices, compute settings, and device checks. The advanced preview tools include the alpha mask, material simulation, and matte adjustments. **Undo last stage** or **Restore original** lets you roll back without replacing your original. You can export the prepared image as an RGBA PNG.
+**Compute and diagnostics** contains the device and compute settings. **Refine preview** contains the alpha mask, material simulation, and matte adjustments. **Undo last stage** or **Restore original** lets you roll back without replacing your original. You can export the prepared image as an RGBA PNG.
 
-The included MODNet and U²-Net-p models serve portrait and general removal. The two Real-ESRGAN General variants provide 4× neural enlargement with different noise treatment. Automatic skips neural upscaling up to 1.15× and shows the requested enlargement against the current physical output. For modest enlargement the included native 4× result is reduced to the final target. Above 4×, the app continues with a clearly displayed scale notice. The standard raster export always uses your chosen size and DPI.
+The included MODNet and U²-Net-p models serve portrait and general removal. The two Real-ESRGAN General variants provide 4× neural enlargement with different noise treatment. The editor shows the requested enlargement against the current physical output and flags that upscaling is optional when the source is already close to the target. For modest enlargement the included native 4× result is reduced to the final target. Above 4×, the app continues with a clearly displayed scale notice. The standard raster export always uses your chosen size and DPI.
 
 The preferred order is removal followed by upscale. Reapplying removal invalidates the later upscale. AI preparations respect the active crop and retain source opacity. Changing material or DPI rerenders engraving and reuses the already applied AI result. Opening a new image or applying a crop clears the current AI stages. AI is disabled in the legacy slate workflow.
 

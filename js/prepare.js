@@ -3,9 +3,21 @@
 const aiManifest = JSON.parse($('modelManifest').textContent);
 const aiModels = aiManifest.models;
 const aiImports = new Map();
-const compareExcluded = new Set();
+const selectedByTask = new Map();
+const modelHelp = {
+  modnet: 'Made for portraits. A good first choice for people, especially around hair and shoulders.',
+  u2netp: 'A lightweight general-purpose option for objects, pets, and simple scenes.',
+  realesr50: 'A gentler upscale for photos where you want to retain the original texture.',
+  realesr: 'Stronger noise reduction for compressed or noisy photos. Inspect fine textures before applying.',
+  inspyrenet: 'A detailed general-purpose cutout model worth trying for fur and complex edges.',
+  ben3: 'A general-purpose alternative for difficult shapes and detailed foreground edges.',
+  birefnetlite: 'A smaller BiRefNet build for general foregrounds and fine boundaries.',
+  rmbg14: 'General foreground removal for people and objects.',
+  'rmbg14-fp32': 'General foreground removal for people and objects, using full-precision weights.',
+  rmbg20: 'A general-purpose option for complex subjects and fine foreground details.',
+};
 let reviewRevision = 0, reviewWorker, rejectReview, reviewUrl;
-const prep = {remove:null, upscale:null, results:[], input:null, task:'remove', comparing:false, run:0, busy:false, adapter:undefined};
+const prep = {remove:null, upscale:null, results:[], input:null, task:'remove', preview:null, run:0, busy:false, adapter:undefined};
 let aiWorker, aiReject, aiWorkerUrl, aiWorkerPrimed = false;
 
 function aiStatus(text){
@@ -36,47 +48,129 @@ function requestedScale(source){
   return Math.max(W / width, H / height);
 }
 
-function refreshAi(){
+function selectedModels(models){
   const task = prep.task;
-  const before = $('aiModel').value;
-  const models = selectableModels(task);
-  $('aiModel').replaceChildren(new Option('Automatic', ''), ...models.map(model =>
-    new Option(model.label + (model.experimental ? ' (experimental)' : ''), model.id)));
-  if (models.some(model => model.id === before)) $('aiModel').value = before;
-  const unavailable = !state.source || params.mode === 'legacy' || prep.busy || !models.length;
-  $('aiRun').disabled = unavailable;
-  $('aiCompare').disabled = unavailable || !models.some(model => !compareExcluded.has(model.id));
-  for (const id of ['aiModel', 'aiBackend', 'aiDevice', 'aiSelfTest', 'aiCommercial']) $(id).disabled = prep.busy;
-  const choices = models.map(model => {
-    const label = document.createElement('label');
-    label.className = 'check';
-    const checkbox = document.createElement('input');
-    checkbox.type = 'checkbox';
-    checkbox.checked = !compareExcluded.has(model.id);
-    checkbox.disabled = prep.busy;
-    checkbox.onchange = () => {
-      if (checkbox.checked) compareExcluded.delete(model.id);
-      else compareExcluded.add(model.id);
-      $('aiCompare').disabled = !models.some(candidate => !compareExcluded.has(candidate.id));
+  const preferred = task === 'upscale' ? 'realesr50' : params.content === 'people' ? 'modnet' : 'u2netp';
+  const fallback = models.find(model => model.id === preferred) || models[0];
+  const selection = selectedByTask.get(task) || new Set([fallback?.id]);
+  return models.filter(model => selection.has(model.id));
+}
+
+function makeModelChoice(model){
+  const row = document.createElement('div');
+  row.className = 'ai-model';
+  const label = document.createElement('label');
+  const checkbox = document.createElement('input');
+  checkbox.type = 'checkbox';
+  checkbox.value = model.id;
+  const copy = document.createElement('span');
+  const [name, specialty] = model.label.split(' · ');
+  const title = document.createElement('strong');
+  title.textContent = name;
+  const subtitle = document.createElement('small');
+  subtitle.textContent = specialty;
+  copy.append(title, subtitle);
+  label.append(checkbox, copy);
+  row.append(label);
+
+  const info = document.createElement('button');
+  info.type = 'button';
+  info.className = 'model-info';
+  info.textContent = 'i';
+  info.setAttribute('aria-label', 'About ' + model.label);
+  const tip = document.createElement('div');
+  tip.id = 'model-help-' + model.id;
+  tip.className = 'model-help';
+  tip.textContent = modelHelp[model.id];
+  checkbox.setAttribute('aria-describedby', tip.id);
+  if (typeof tip.showPopover === 'function') {
+    tip.setAttribute('popover', 'auto');
+    info.setAttribute('popovertarget', tip.id);
+    info.setAttribute('popovertargetaction', 'show');
+    const anchor = '--model-' + model.id;
+    info.style.setProperty('anchor-name', anchor);
+    tip.style.setProperty('position-anchor', anchor);
+    tip.addEventListener('beforetoggle', event => {
+      if (event.newState !== 'open' || CSS.supports('position-area', 'block-end span-inline-start')) return;
+      const rect = info.getBoundingClientRect();
+      tip.style.right = Math.max(12, innerWidth - rect.right) + 'px';
+      if (innerHeight - rect.bottom > 110) {
+        tip.style.top = rect.bottom + 'px';
+        tip.style.bottom = 'auto';
+      } else {
+        tip.style.top = 'auto';
+        tip.style.bottom = innerHeight - rect.top + 'px';
+      }
+    });
+    let timer;
+    function openTip(){
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        if (row.isConnected && !tip.matches(':popover-open')) tip.showPopover();
+      }, 180);
+    }
+    function closeTip(){
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        if (!row.matches(':hover') && !tip.matches(':hover') && document.activeElement !== info) tip.hidePopover();
+      }, 160);
+    }
+    row.onpointerenter = event => { if (event.pointerType === 'mouse') openTip(); };
+    row.onpointerleave = closeTip;
+    info.onfocus = () => { if (info.matches(':focus-visible')) openTip(); };
+    info.onblur = closeTip;
+    tip.onpointerenter = () => clearTimeout(timer);
+    tip.onpointerleave = closeTip;
+    row.onkeydown = event => {
+      if (event.key === 'Escape') clearTimeout(timer);
     };
-    label.append(checkbox, model.label);
-    return label;
-  });
-  $('aiShortlistOptions').replaceChildren(...choices);
-  const factor = task === 'upscale' && requestedScale(prep.remove?.surface || state.source);
+  } else {
+    tip.hidden = true;
+    label.title = tip.textContent;
+    info.onclick = () => { tip.hidden = !tip.hidden; };
+  }
+  row.append(info, tip);
+  return row;
+}
+
+$('aiModelChoices').onchange = () => {
+  const values = [...$('aiModelChoices').querySelectorAll('input:checked')].map(input => input.value);
+  selectedByTask.set(prep.task, new Set(values));
+  refreshAi();
+};
+
+function refreshAi(){
+  const models = selectableModels(prep.task);
+  const selected = new Set(selectedModels(models).map(model => model.id));
+  const root = $('aiModelChoices');
+  const listKey = models.map(model => model.id).join(' ');
+  if (root.dataset.models !== listKey) {
+    root.dataset.models = listKey;
+    if (models.length) root.replaceChildren(...models.map(makeModelChoice));
+    else root.textContent = 'No models available for this compute setting.';
+  }
+  for (const checkbox of root.querySelectorAll('input')) {
+    checkbox.checked = selected.has(checkbox.value);
+    checkbox.disabled = prep.busy;
+  }
+  $('aiRun').disabled = !state.source || params.mode === 'legacy' || prep.busy || !selected.size;
+  for (const id of ['aiBackend', 'aiDevice', 'aiSelfTest', 'aiCommercial', 'aiImport', 'aiForget',
+    'aiImportModel', 'aiAuth', 'aiAuthCommercial']) $(id).disabled = prep.busy;
+  const factor = prep.task === 'upscale' && requestedScale(prep.remove?.surface || state.source);
   $('aiScaleNote').hidden = !factor;
   $('aiScaleNote').textContent = factor
-    ? `Enlargement at the current engraving size: ${factor.toFixed(2)}×` +
-      (factor > 4 ? ' · Fine details may change beyond 4×.' : '')
+    ? factor <= 1.15 ? 'The source is already close to the engraving size. Upscaling is optional.'
+      : `Enlargement at the current engraving size: ${factor.toFixed(2)}×` +
+        (factor > 4 ? ' · Fine details may change beyond 4×.' : '')
     : '';
   $('aiCancel').hidden = !prep.busy;
+  $('aiApply').disabled = prep.busy || !prep.preview?.result || isAppliedCandidate(prep.preview);
   const applied = Boolean(prep.remove || prep.upscale);
   $('aiStageActions').hidden = !applied;
   $('aiUndo').disabled = $('aiReset').disabled = $('aiSaveCutout').disabled = !applied || prep.busy;
   $('aiSummary').textContent = prep.remove ? 'Background removed' : '';
   $('aiSummary').hidden = !prep.remove;
   $('upscaleSummary').textContent = prep.upscale ? 'Upscaling applied' : 'Optional for small photos';
-
 }
 
 function describeImport(){
@@ -199,9 +293,10 @@ function clearComparison(){
   stopReview();
   prep.results = [];
   prep.input = null;
-  clearAiPreviews();
+  prep.preview = null;
+  setAiPreview(null);
   $('aiResults').replaceChildren();
-  $('aiReview').hidden = true;
+  $('aiReview').hidden = $('aiEdits').hidden = true;
 }
 
 function resetPreparation(render = true){
@@ -216,7 +311,7 @@ function resetPreparation(render = true){
   if (render) scheduleRender();
 }
 
-function materialCard(source, view, grid, revision){
+function materialSurface(source, grid, revision){
   return new Promise((resolve, reject) => {
     rejectReview = reject;
     const W = grid.W, H = grid.H;
@@ -238,8 +333,7 @@ function materialCard(source, view, grid, revision){
       const paint = canvas.getContext('2d');
       drawMaterialBg(paint, params.material, W, H);
       paint.drawImage(makeBurnLayer(true, result), 0, 0);
-      addAiPreview(canvas, view, grid);
-      resolve();
+      resolve(canvas);
     };
     const code = $('rasterWorkerCode').textContent;
     reviewUrl ||= URL.createObjectURL(new Blob([code], {type:'text/javascript'}));
@@ -253,22 +347,6 @@ function materialCard(source, view, grid, revision){
   });
 }
 
-async function renderMaterialCards(pending, grid, revision){
-  for (const {surface, image, detail} of pending) {
-    if (revision !== reviewRevision) return;
-    try {
-      await materialCard(surface, image, grid, revision);
-      detail.textContent = detail.dataset.final;
-    } catch (error) {
-      if (revision === reviewRevision) detail.textContent = error.message;
-    }
-  }
-  if (revision === reviewRevision && reviewWorker) {
-    reviewWorker.terminate();
-    reviewWorker = null;
-  }
-}
-
 function isAppliedCandidate(candidate){
   if (candidate.model?.task === 'upscale') return prep.upscale?.ticket === candidate.ticket;
   const applied = prep.remove;
@@ -277,63 +355,76 @@ function isAppliedCandidate(candidate){
   return applied.provenance.cutoff === cutoff && applied.provenance.feather === feather;
 }
 
+async function renderMaterialComparison(input, result, grid, revision){
+  try {
+    const before = await materialSurface(input, grid, revision);
+    if (revision !== reviewRevision) return;
+    const after = result && await materialSurface(result, grid, revision);
+    if (revision !== reviewRevision) return;
+    setAiPreview(before, after, grid);
+    $('aiReviewNote').hidden = true;
+  } catch (error) {
+    if (revision === reviewRevision) $('aiReviewNote').textContent = error.message;
+  } finally {
+    if (revision === reviewRevision && reviewWorker) {
+      reviewWorker.terminate();
+      reviewWorker = null;
+    }
+  }
+}
+
 function updateReview(){
   stopReview();
-  clearAiPreviews();
-  const revision = reviewRevision;
-  const root = $('aiResults');
-  root.replaceChildren();
   if (!prep.input) return;
 
   const upscaling = prep.task === 'upscale';
+  const candidates = prep.results.filter(candidate => !candidate.error && permittedModel(candidate.model));
+  if (!candidates.includes(prep.preview)) prep.preview = candidates[0] || null;
+  const candidate = prep.preview;
   const showMaterial = $('aiView').value === 'material';
   const showMask = !upscaling && $('aiView').value === 'mask';
-  const grid = showMaterial || (upscaling && prep.results.length) ? targetPx() : null;
+  const grid = showMaterial || (upscaling && candidate) ? targetPx() : null;
+  const result = candidate && (candidate.surface || candidateSurface(candidate, showMask));
   $('aiReview').hidden = false;
+  $('aiEdits').hidden = !candidate;
   $('aiView').querySelector('[value=mask]').disabled = upscaling;
   $('aiThresholdField').hidden = $('aiFeatherField').hidden = upscaling;
-  const pending = [];
-  const original = {label:upscaling && grid ? 'Conventional resize' : 'Original', surface:prep.input};
-  for (const candidate of [original, ...prep.results]) {
-    const card = document.createElement('article');
-    card.className = 'aiCard';
-    const title = document.createElement('h3');
-    title.textContent = candidate.label || (prep.comparing ? candidate.model.label : upscaling ? 'Upscaled image' : 'Cutout');
-    const detail = document.createElement('p');
-    detail.className = 'hint advanced-only';
-    const image = document.createElement('div');
-    image.className = 'aiImage';
-    image.setAttribute('aria-label', title.textContent + ' preview');
-    card.append(title, image, detail);
-    if (candidate.error) {
-      detail.classList.remove('advanced-only');
-      detail.textContent = `${candidate.model.label}: ${candidate.error}`;
-      image.hidden = true;
-    } else {
-      const surface = candidate.surface || candidateSurface(candidate, showMask);
-      detail.textContent = candidate.surface
-        ? (grid ? `${grid.W} × ${grid.H} comparison grid` : `${surface.width} × ${surface.height} px`)
-        : `${candidate.model.label} · ${candidate.provider.toUpperCase()} · ${(candidate.inferenceMs/1000).toFixed(2)} s`;
-      if (showMaterial) {
-        detail.dataset.final = detail.textContent;
-        detail.textContent = 'Rendering material…';
-        pending.push({surface, image, detail});
-      } else addAiPreview(surface, image, grid);
-      if (candidate.failures?.length) detail.title = candidate.failures.join(' · ');
-      if (!candidate.surface) {
-        const use = document.createElement('button');
-        use.type = 'button';
-        use.disabled = isAppliedCandidate(candidate);
-        use.textContent = use.disabled ? 'Applied to engraving' : 'Use this result';
-        use.className = use.disabled ? 'quiet' : 'primary';
-        use.onclick = () => applyCandidate(candidate);
-        card.append(use);
-      }
-    }
-    root.append(card);
+  $('aiBeforeLabel').textContent = upscaling && grid ? 'Conventional resize' : 'Original';
+  $('aiAfterLabel').textContent = showMask ? 'Mask' : upscaling ? 'Upscaled' : 'Cutout';
+  setAiPreview(prep.input, result, grid);
+
+  const note = $('aiReviewNote');
+  note.hidden = !showMaterial;
+  if (showMaterial) {
+    note.textContent = 'Rendering material preview…';
+    void renderMaterialComparison(prep.input, result, grid, reviewRevision);
   }
-  if (pending.length) void renderMaterialCards(pending, grid, revision);
+  $('aiResultActions').hidden = !candidates.length;
+  const root = $('aiResults');
+  const focused = root.contains(document.activeElement) && document.activeElement.dataset.model;
+  root.replaceChildren(...candidates.map(entry => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.dataset.model = entry.model.id;
+    button.textContent = prep.task === 'remove' ? entry.model.label.split(' · ')[0] : entry.model.label.split(' · ')[1];
+    if (candidates.some(other => other !== entry && other.model.label.split(' · ')[0] === button.textContent)) {
+      button.textContent = entry.model.label;
+    }
+    button.setAttribute('aria-pressed', String(candidate === entry));
+    if (entry.provider) button.title = `${entry.provider.toUpperCase()} · ${(entry.inferenceMs / 1000).toFixed(2)} s`;
+    button.onclick = () => {
+      if (prep.preview === entry) return;
+      prep.preview = entry;
+      updateReview();
+    };
+    return button;
+  }));
+  if (focused) root.querySelector(`[data-model="${focused}"]`)?.focus({preventScroll:true});
+  $('aiApply').disabled = prep.busy || !candidate?.result || isAppliedCandidate(candidate);
+  $('aiApply').textContent = candidate && isAppliedCandidate(candidate) ? 'Applied to engraving' : 'Use this result';
 }
+
+$('aiApply').onclick = () => applyCandidate(prep.preview);
 
 function workerModel(model, input, backend = $('aiBackend').value, tileSize = 128){
   const {width, height} = input;
@@ -349,43 +440,33 @@ function workerModel(model, input, backend = $('aiBackend').value, tileSize = 12
   return requestWorker(data, [pixels.buffer]);
 }
 
-async function startPreparation(compare){
+async function startPreparation(){
   if (prep.busy || !state.source || params.mode === 'legacy') return;
   const task = prep.task;
   const source = task === 'upscale' && prep.remove ? prep.remove.surface : state.source;
-  const candidates = selectableModels(task);
-  const explicit = $('aiModel').value;
-  const recommended = task === 'remove' && params.content === 'people' ?
-    candidates.find(m => m.id === 'modnet') : task === 'remove' ?
-    candidates.find(m => m.id === 'u2netp') : candidates.find(m => m.id === 'realesr50');
-  const models = compare ? candidates.filter(model => !compareExcluded.has(model.id)) : [candidates.find(m => m.id === explicit) || recommended || candidates[0]].filter(Boolean);
+  const models = selectedModels(selectableModels(task));
   if (!models.length) { aiStatus('No installed model matches the current settings.'); return; }
   if (source.width * source.height > 12_000_000) {
     aiStatus('The AI source limit is 12 MP. Crop the image or open a smaller copy.');
     return;
   }
-  if (task === 'upscale') {
-    const factor = requestedScale(source);
-    if (!explicit && !compare && factor <= 1.15) {
-      aiStatus(factor <= 1 ? 'The source already meets the target. No upscale was applied.' :
-        'Conventional resize covers this small enlargement. No AI upscale was applied.');
-      return;
-    }
-    if (source.width * source.height * 16 > 16_000_000) {
-      aiStatus('4× would exceed 16 MP. Crop the source or use conventional resize.');
-      return;
-    }
+  if (task === 'upscale' && source.width * source.height * 16 > 16_000_000) {
+    aiStatus('4× would exceed 16 MP. Crop the source or use conventional resize.');
+    return;
   }
   const token = ++prep.run;
-  prep.comparing = compare;
   prep.input = source;
   prep.results = [];
+  prep.preview = null;
+  aiSplit.value = 50;
+  aiSplit.oninput();
   prep.busy = true;
   refreshAi();
   updateReview();
   try {
     for (const model of models) {
       if (token !== prep.run) return;
+      aiStatus('Running ' + model.label + '…');
       try {
         const response = await workerModel(model, source);
         if (token === prep.run) prep.results.push({model, ticket:Symbol(), ...response});
@@ -395,9 +476,10 @@ async function startPreparation(compare){
       if (token === prep.run) updateReview();
     }
     if (token === prep.run) {
-      const chosen = prep.results.find(candidate => !candidate.error);
-      if (chosen) aiStatus(compare ? 'Choose the result you want to use.' : 'Check the preview, then use the result to apply it.');
-      else aiStatus('Processing failed. See the message under each result.');
+      const errors = prep.results.filter(candidate => candidate.error);
+      aiStatus(errors.length
+        ? errors.map(candidate => `${candidate.model.label}: ${candidate.error}`).join(' ')
+        : 'Drag the divider to compare, then use the result you prefer.');
     }
   } finally {
     if (token === prep.run) {
@@ -420,6 +502,7 @@ $('aiCommercial').onchange = () => {
     aiStatus('The applied model result was cleared for commercial mode.');
   }
   refreshAi();
+  updateReview();
 };
 $('aiAuth').onchange = $('aiAuthCommercial').onchange = () => {
   const entry = aiImports.get($('aiImportModel').value);
@@ -500,8 +583,7 @@ $('aiSelfTest').onclick = async () => {
     if (token === prep.run) { prep.busy = false; refreshAi(); }
   }
 };
-$('aiRun').onclick = () => startPreparation(false);
-$('aiCompare').onclick = () => startPreparation(true);
+$('aiRun').onclick = startPreparation;
 $('aiCancel').onclick = () => {
   prep.run++;
   prep.busy = false;
@@ -515,7 +597,7 @@ function prepareInput(){
   prep.input = applied?.source || (upscaling && prep.remove ? prep.remove.surface : state.source);
   if (applied) {
     prep.results = upscaling
-      ? [{label:'Applied upscale', surface:applied.surface}]
+      ? [{model:aiModels.find(model => model.id === applied.provenance.id), ticket:applied.ticket, surface:applied.surface}]
       : [applied.candidate];
   }
   updateReview();
@@ -537,28 +619,18 @@ $('aiReset').onclick = () => {
 $('aiSaveCutout').onclick = () => state.prepared?.toBlob(blob => downloadBlob(blob, 'prepared-image.png'), 'image/png');
 for (const id of ['aiView', 'aiThreshold', 'aiFeather']) $(id).onchange = updateReview;
 $('aiClose').onclick = () => $('prepareDialog').close();
-$('aiAdvanced').onclick = () => $('advancedMode').click();
-document.addEventListener('lab-advanced-change', () => {
-  if (!document.body.classList.contains('show-advanced') && $('aiView').value !== 'cutout') {
-    $('aiView').value = 'cutout';
-    updateReview();
-  }
-});
-
 function openPreparation(task){
   if (!state.source) return;
   if (!prep.busy && task !== prep.task) {
     prep.task = task;
-    prep.comparing = false;
     clearComparison();
     $('aiView').value = 'cutout';
-    $('aiModel').value = '';
     aiZoomControl.value = 'fit';
     syncAiZoom();
     aiStatus('');
   }
   const upscaling = prep.task === 'upscale';
-  $('prepareTitle').textContent = $('aiRun').textContent = upscaling ? 'Upscale image' : 'Remove background';
+  $('prepareTitle').textContent = upscaling ? 'Upscale image' : 'Remove background';
   refreshAi();
   $('prepareDialog').showModal();
   if (params.mode === 'legacy') aiStatus('Choose Automatic or Manual to prepare an image with AI.');
@@ -569,7 +641,6 @@ function openPreparation(task){
 $('btnPrepare').onclick = () => openPreparation('remove');
 $('btnUpscale').onclick = () => openPreparation('upscale');
 $('cutoutControls').hidden = $('upscaleControls').hidden = false;
-$('aiAdvanced').setAttribute('aria-pressed', $('advancedMode').getAttribute('aria-pressed'));
 document.addEventListener('lab-source-change', () => {
   resetPreparation(false);
   aiStatus('');

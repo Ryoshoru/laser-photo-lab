@@ -1028,8 +1028,7 @@ function syncTextEditor(){
 
 function selectText(i){
   state.selText = i;
-  const sec = $('textEd').closest('.sec');
-  if (sec) sec.classList.remove('closed');   // e.g. selected by clicking the preview
+  $('textEd').closest('details').open = true;
   renderTextList();
   syncTextEditor();
 }
@@ -1278,26 +1277,30 @@ function insertPngDpi(png, dpi){
 /* ---------------- collapsible sidebar sections ---------------- */
 const SEC_KEY = 'laserPhotoLab.closedSections';
 (function initSections(){
-  const title = sec => sec.querySelector('h2').textContent;
-  let closed = null;
-  try { closed = JSON.parse(localStorage.getItem(SEC_KEY) || 'null'); } catch(e){}
-  if (!Array.isArray(closed))
-    closed = ['Board / workpiece', 'Crop and orientation', 'Text', 'Advanced processing', 'Enhance (unsharp mask)', 'Dithering', 'Prepare image', 'Material simulation', 'Export options'];
-  document.querySelectorAll('#sidebar .sec').forEach(sec => {
-    if (closed.includes(title(sec))) sec.classList.add('closed');
-    const heading = sec.querySelector('h2');
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.textContent = heading.textContent;
-    heading.replaceChildren(button);
-    button.setAttribute('aria-expanded', String(!sec.classList.contains('closed')));
-    button.addEventListener('click', () => {
-      sec.classList.toggle('closed');
-      button.setAttribute('aria-expanded', String(!sec.classList.contains('closed')));
-      const now = [...document.querySelectorAll('#sidebar .sec.closed')].map(title);
-      try { localStorage.setItem(SEC_KEY, JSON.stringify(now)); } catch(e){}
+  const sections = [...document.querySelectorAll('#sidebar .tool-disclosure')];
+  const title = section => section.querySelector('summary').textContent.trim();
+  const previousTitles = {'Tone and detail':'Advanced processing', Sharpening:'Enhance (unsharp mask)'};
+  let closed;
+  let legacy = false;
+  try {
+    const saved = localStorage.getItem(SEC_KEY + '.v2');
+    legacy = saved === null;
+    closed = JSON.parse(saved ?? localStorage.getItem(SEC_KEY));
+  } catch {}
+  if (Array.isArray(closed)) {
+    for (const section of sections) {
+      const name = title(section);
+      const savedTitle = legacy ? previousTitles[name] || name : name;
+      section.open = !(legacy && name === 'Resolution settings') && !closed.includes(savedTitle);
+    }
+  }
+  for (const section of sections) {
+    section.addEventListener('toggle', () => {
+      try {
+        localStorage.setItem(SEC_KEY + '.v2', JSON.stringify(sections.filter(item => !item.open).map(title)));
+      } catch {}
     });
-  });
+  }
 })();
 
 updateInfo();

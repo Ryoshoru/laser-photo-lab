@@ -1,82 +1,101 @@
 <dialog id="prepareDialog" class="lab-dialog" aria-labelledby="prepareTitle">
   <div class="dialogHead">
     <h2 id="prepareTitle">Remove background</h2>
-    <button id="aiClose" class="quiet">Close</button>
+    <button id="aiClose" class="quiet" autofocus>Close</button>
   </div>
-  <div class="aiCommands">
-    <button id="aiRun" class="primary">Remove background</button>
-    <button id="aiCompare">Compare models</button>
-    <button id="aiCancel" hidden>Cancel</button>
-    <button id="aiAdvanced" class="quiet" aria-pressed="false">Advanced</button>
-  </div>
-  <p id="aiScaleNote" class="hint" hidden></p>
-  <div id="aiStatus" role="status" hidden></div>
-
-  <details id="aiTuning" class="advanced-only">
-    <summary>Processing options</summary>
-    <div class="aiControls">
-      <label>Model
-        <select id="aiModel"></select>
-      </label>
-      <label>Compute
-        <select id="aiBackend"><option value="auto">Auto</option><option value="webgpu">WebGPU only</option><option value="wasm">WASM only</option></select>
-      </label>
-    </div>
-    <details id="aiShortlist"><summary>Models to compare</summary><div id="aiShortlistOptions"></div></details>
-    <div class="btnrow">
-      <button id="aiDevice">Check WebGPU device</button>
-      <button id="aiSelfTest">Run device self-test</button>
-    </div>
-  </details>
-
-  <div id="aiReview" hidden>
-    <div class="aiViewTools">
-      <div class="aiZoomTools" role="group" aria-label="Preview zoom">
-        <button id="aiZoomOut" aria-label="Zoom out">−</button>
-        <select id="aiZoom" aria-label="Preview zoom">
-          <option value="fit">Fit</option><option value="0.5">50%</option><option value="1">100%</option>
-          <option value="2">200%</option><option value="4">400%</option>
-        </select>
-        <button id="aiZoomIn" aria-label="Zoom in">+</button>
+  <div class="ai-workspace">
+    <section class="ai-models" aria-labelledby="aiModelHeading">
+      <h3 id="aiModelHeading">Models to run</h3>
+      <p class="hint" id="aiScaleNote" hidden></p>
+      <div id="aiModelChoices" role="group" aria-labelledby="aiModelHeading"></div>
+      <div class="ai-commands">
+        <button id="aiRun" class="primary">Run selected</button>
+        <button id="aiCancel" hidden>Cancel</button>
       </div>
-      <div class="aiBackdropTools" role="group" aria-label="Preview background">
-        <button data-backdrop="checker" aria-pressed="true">Checkerboard</button>
-        <button data-backdrop="light" aria-pressed="false">White</button>
-        <button data-backdrop="dark" aria-pressed="false">Black</button>
-      </div>
-      <label class="aiPreviewMode advanced-only">View
-        <select id="aiView"><option value="cutout">Image</option><option value="mask">Mask</option><option value="material">Material</option></select>
-      </label>
-    </div>
-    <div class="aiViewTools aiMatte advanced-only">
-      <label id="aiThresholdField">Matte cutoff <input id="aiThreshold" type="number" min="0" max="0.9" step="0.01" value="0.04"></label>
-      <label id="aiFeatherField">Feather <input id="aiFeather" type="number" min="0" max="1" step="0.05" value="1"></label>
-    </div>
-    <div id="aiResults"></div>
-  </div>
+      <p id="aiStatus" role="status" hidden></p>
+    </section>
 
-  <div class="aiStageActions" id="aiStageActions" hidden>
-    <button id="aiUndo" disabled>Undo last stage</button>
-    <button id="aiReset" disabled>Restore original</button>
-    <button id="aiSaveCutout" disabled>Download processed image</button>
+    <section id="aiReview" aria-label="Image preview" hidden>
+      <div class="ai-view-tools">
+        <div class="aiZoomTools" role="group" aria-label="Preview zoom">
+          <button id="aiZoomOut" aria-label="Zoom out">−</button>
+          <select id="aiZoom" aria-label="Preview zoom">
+            <option value="fit">Fit</option><option value="0.5">50%</option><option value="1">100%</option>
+            <option value="2">200%</option><option value="4">400%</option>
+          </select>
+          <button id="aiZoomIn" aria-label="Zoom in">+</button>
+        </div>
+        <div class="aiBackdropTools" role="group" aria-label="Preview background">
+          <button data-backdrop="checker" aria-pressed="true" aria-label="Checkerboard background" title="Checkerboard"><span></span></button>
+          <button data-backdrop="light" aria-pressed="false" aria-label="White background" title="White"><span></span></button>
+          <button data-backdrop="dark" aria-pressed="false" aria-label="Black background" title="Black"><span></span></button>
+        </div>
+      </div>
+      <div id="aiPreview" class="aiImage">
+        <canvas id="aiCanvas" tabindex="0" aria-label="Image preview. Use arrow keys to pan when zoomed."></canvas>
+        <span id="aiBeforeLabel" class="ai-before-label">Original</span>
+        <span id="aiAfterLabel" class="ai-after-label" hidden>Result</span>
+        <div id="aiSplitControl" hidden>
+          <input type="range" id="aiSplit" min="0" max="100" step="1" value="50" aria-label="Before and after split">
+          <span class="ai-split-line" aria-hidden="true"><span>‹ ›</span></span>
+        </div>
+      </div>
+      <p id="aiReviewNote" class="hint" role="status" hidden></p>
+      <div id="aiResultActions" class="ai-result-actions" hidden>
+        <div id="aiResults" role="group" aria-label="Preview result"></div>
+        <button id="aiApply" class="primary">Use this result</button>
+      </div>
+    </section>
+
+    <div class="ai-extras">
+      <details class="tool-disclosure" id="aiEdits" hidden>
+        <summary>Refine preview</summary>
+        <div class="ai-controls">
+          <label>View
+            <select id="aiView"><option value="cutout">Image</option><option value="mask">Mask</option><option value="material">Material</option></select>
+          </label>
+          <label id="aiThresholdField">Matte cutoff <input id="aiThreshold" type="number" min="0" max="0.9" step="0.01" value="0.04"></label>
+          <label id="aiFeatherField">Feather <input id="aiFeather" type="number" min="0" max="1" step="0.05" value="1"></label>
+        </div>
+      </details>
+
+      <details class="tool-disclosure" id="aiTuning">
+        <summary>Compute and diagnostics</summary>
+        <div class="ai-controls">
+          <label>Compute
+            <select id="aiBackend"><option value="auto">Auto</option><option value="webgpu">WebGPU only</option><option value="wasm">WASM only</option></select>
+          </label>
+        </div>
+        <div class="btnrow">
+          <button id="aiDevice">Check WebGPU device</button>
+          <button id="aiSelfTest">Run device self-test</button>
+        </div>
+      </details>
+
+      <details class="tool-disclosure" id="aiManager">
+        <summary>Import a model</summary>
+        <div class="ai-controls">
+          <label>Optional model <select id="aiImportModel"></select></label>
+        </div>
+        <input id="aiModelFile" type="file" accept=".onnx" hidden>
+        <p class="hint" id="aiModelInfo"></p>
+        <p class="hint"><a id="aiModelSource" target="_blank" rel="noopener noreferrer">Get model and view terms</a> <a id="aiAdditionalTerms" target="_blank" rel="noopener noreferrer" hidden>DINOv3 terms</a></p>
+        <div id="aiRights" hidden>
+          <label class="check"><input id="aiAuth" type="checkbox"> I have the rights required by these model terms for my intended use.</label>
+          <label class="check"><input id="aiAuthCommercial" type="checkbox"> My rights cover commercial use.</label>
+        </div>
+        <div class="btnrow">
+          <button id="aiImport">Choose ONNX file</button>
+          <button id="aiForget" hidden>Remove import</button>
+        </div>
+        <label class="check"><input type="checkbox" id="aiCommercial" checked> Commercial use only</label>
+        <p class="hint" id="aiImportStatus" role="status"></p>
+      </details>
+      <div class="aiStageActions" id="aiStageActions" hidden>
+        <button id="aiUndo" disabled>Undo last stage</button>
+        <button id="aiReset" disabled>Restore original</button>
+        <button id="aiSaveCutout" disabled>Download processed image</button>
+      </div>
+    </div>
   </div>
-  <details id="aiManager">
-    <summary>Import a model</summary>
-    <div class="aiControls">
-      <label>Optional model <select id="aiImportModel"></select></label>
-    </div>
-    <input id="aiModelFile" type="file" accept=".onnx" hidden>
-    <p class="hint" id="aiModelInfo"></p>
-    <p class="hint"><a id="aiModelSource" target="_blank" rel="noopener noreferrer">Get model and view terms</a> <a id="aiAdditionalTerms" target="_blank" rel="noopener noreferrer" hidden>DINOv3 terms</a></p>
-    <div id="aiRights" hidden>
-      <label class="check"><input id="aiAuth" type="checkbox"> I have the rights required by these model terms for my intended use.</label>
-      <label class="check"><input id="aiAuthCommercial" type="checkbox"> My rights cover commercial use.</label>
-    </div>
-    <div class="btnrow">
-      <button id="aiImport">Choose ONNX file</button>
-      <button id="aiForget" hidden>Remove import</button>
-    </div>
-    <label class="check"><input type="checkbox" id="aiCommercial" checked> Commercial use only</label>
-    <p class="hint" id="aiImportStatus" role="status"></p>
-  </details>
 </dialog>

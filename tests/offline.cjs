@@ -26,7 +26,7 @@ async function openImage(page, file){
 }
 
 async function expose(page, id){
-  await page.evaluate(id => document.getElementById(id).closest('.closed')?.querySelector('h2 button').click(), id);
+  await page.evaluate(id => document.getElementById(id).closest('details:not([open])')?.querySelector('summary').click(), id);
 }
 
 function stats(page){
@@ -48,7 +48,14 @@ async function coreChecks(page){
   assert.equal(sample.width, 1000);
   assert.equal(sample.height, 711);
   await page.screenshot({path:path.join(config.output,'editor.png')});
-  await page.locator('#advancedMode').click();
+  assert.equal(await page.locator('#uiScale').inputValue(), '120');
+  await page.selectOption('#uiScale','100');
+  assert.equal(await page.evaluate(()=>getComputedStyle(document.documentElement).fontSize),'16px');
+  await page.reload();
+  assert.equal(await page.locator('#uiScale').inputValue(),'100');
+  await page.selectOption('#uiScale','120');
+  await page.locator('#btnSample').click();
+  await waitRender(page);
 
   await expose(page,'recipeMode');
   await page.selectOption('#recipeMode','legacy');
@@ -80,7 +87,7 @@ async function coreChecks(page){
     syncRecipe();
   });
   await openImage(page,fixture('astronaut.png'));
-  await page.selectOption('#contentProfile','people');
+  await page.locator('.profile-option').filter({hasText:'People'}).click();
   await waitRender(page);
   await download(page,'#btnExportTop','portrait-slate.png');
   await download(page,'#btnMockup','portrait-slate-mockup.jpg');
@@ -88,7 +95,10 @@ async function coreChecks(page){
   await waitRender(page);
   await download(page,'#btnExportTop','portrait-wood.png');
   await openImage(page,fixture('chelsea.png'));
-  await page.selectOption('#contentProfile','animals');
+  await page.locator('input[name=contentProfile][value=people]').focus();
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
+  assert.equal(await page.evaluate(()=>params.content),'animals');
   await waitRender(page);
   await download(page,'#btnExportTop','cat-wood.png');
   await download(page,'#btnMockup','cat-wood-mockup.jpg');
@@ -205,7 +215,12 @@ async function machineChecks(page){
 async function aiChecks(page){
   await openImage(page,fixture('astronaut.png'));
   await page.locator('#btnPrepare').click();
-  assert.ok(await page.locator('#aiModel').isHidden());
+  assert.equal(await page.locator('#aiModelChoices input:checked').count(),1);
+  assert.equal(await page.locator('#aiModelChoices input:checked').inputValue(),'u2netp');
+  await page.locator('.ai-model').first().hover();
+  await page.locator('#model-help-modnet').waitFor();
+  await page.keyboard.press('Escape');
+  assert.ok(await page.locator('#aiClose').isVisible());
   assert.deepEqual(await page.locator('#aiImportModel option').evaluateAll(options=>options.map(option=>option.value)),
     await page.evaluate(()=>aiModels.filter(model=>!model.bundled).map(model=>model.id)));
   await page.locator('#aiRun').click();
@@ -213,7 +228,6 @@ async function aiChecks(page){
   assert.equal(await page.evaluate(()=>prep.results.filter(result=>!result.error).length),1);
   assert.equal(await page.evaluate(()=>!!state.prepared),false);
 
-  await page.locator('#aiAdvanced').click();
   await page.locator('#aiTuning > summary').click();
   await page.locator('#aiDevice').click();
   await page.waitForFunction(()=>!prep.busy);
@@ -223,7 +237,8 @@ async function aiChecks(page){
     assert.ok(await page.locator('#aiRun').isDisabled());
     await page.selectOption('#aiBackend','auto');
   }
-  await page.locator('#aiCompare').click();
+  await page.locator('#aiModelChoices input[value=modnet]').check();
+  await page.locator('#aiRun').click();
   await page.waitForFunction(()=>!prep.busy,{},{timeout:130000});
   const summary = () => page.evaluate(()=>prep.results.map(result => ({
     model:result.model.id, error:result.error, initialize:result.initializeMs, inference:result.inferenceMs,
@@ -232,23 +247,43 @@ async function aiChecks(page){
   const removal = await summary();
   assert.equal(removal.filter(x=>!x.error).length,2);
   assert.equal(await page.evaluate(()=>!!state.prepared),false);
-  await page.locator('#aiAdvanced').click();
-  await page.getByRole('button',{name:'White',exact:true}).click();
+  await page.getByRole('button',{name:'White background',exact:true}).click();
   assert.equal(await page.locator('.aiImage').last().evaluate(node=>getComputedStyle(node).backgroundColor),'rgb(255, 255, 255)');
-  await page.getByRole('button',{name:'Black',exact:true}).click();
+  await page.getByRole('button',{name:'Black background',exact:true}).click();
   assert.equal(await page.locator('.aiImage').last().evaluate(node=>getComputedStyle(node).backgroundColor),'rgb(0, 0, 0)');
   await page.selectOption('#aiZoom','2');
   await page.waitForFunction(()=>document.querySelector('.aiImage.can-pan'));
-  await page.locator('.aiImage').last().press('ArrowRight');
+  await page.locator('#aiCanvas').press('ArrowRight');
   assert.ok(await page.evaluate(()=>aiPan.x>0.5));
   await page.screenshot({path:path.join(config.output,'compare-zoom.png')});
   await page.selectOption('#aiZoom','fit');
-  await page.getByRole('button',{name:'Checkerboard',exact:true}).click();
+  await page.getByRole('button',{name:'Checkerboard background',exact:true}).click();
   await page.screenshot({path:path.join(config.output,'compare-removal.png')});
-  await page.locator('#aiAdvanced').click();
+  assert.equal(await page.locator('.aiImage canvas').count(),1);
+  await page.locator('#aiResults [data-model=u2netp]').click();
+  assert.equal(await page.locator('#aiResults [data-model=u2netp]').getAttribute('aria-pressed'),'true');
+  await page.locator('#aiSplit').press('End');
+  assert.equal(await page.locator('#aiSplit').inputValue(),'100');
+  const opaquePixels = () => page.evaluate(async () => {
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const canvas = $('aiCanvas');
+    const data = canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data;
+    let opaque = 0;
+    for (let i=3;i<data.length;i+=4) if (data[i] === 255) opaque++;
+    return opaque;
+  });
+  const originalOpacity = await opaquePixels();
+  await page.locator('#aiSplit').press('Home');
+  assert.equal(await page.locator('#aiSplit').inputValue(),'0');
+  assert.ok(await opaquePixels() < originalOpacity);
+  const split = await page.locator('#aiSplit').boundingBox();
+  await page.mouse.click(split.x + split.width / 2, split.y + split.height / 2);
+  assert.ok(Number(await page.locator('#aiSplit').inputValue()) >= 49);
+  await page.locator('#aiResults [data-model=modnet]').click();
+  await page.locator('#aiEdits > summary').click();
   await page.selectOption('#aiView','mask');
   await page.selectOption('#aiView','material');
-  await page.waitForFunction(()=>document.querySelectorAll('.aiImage canvas').length===3);
+  await page.waitForFunction(()=>$('aiReviewNote').hidden);
   await page.screenshot({path:path.join(config.output,'compare-material.png')});
   await page.getByRole('button',{name:'Use this result'}).first().click();
   await waitRender(page);
@@ -263,7 +298,8 @@ async function aiChecks(page){
   await openImage(page,fixture('astronaut-small-rgba.png'));
   await page.locator('#btnUpscale').click();
   assert.equal(await page.locator('#prepareTitle').innerText(),'Upscale image');
-  await page.locator('#aiCompare').click();
+  await page.locator('#aiModelChoices input[value=realesr]').check();
+  await page.locator('#aiRun').click();
   await page.waitForFunction(()=>!prep.busy,{},{timeout:150000});
   const upscale = await summary();
   assert.equal(upscale.filter(x=>!x.error).length,2);
@@ -289,7 +325,7 @@ async function aiChecks(page){
   await waitRender(page);
   await page.locator('#aiUndo').click();
   assert.equal(await page.evaluate(()=>state.prepared),null);
-  await page.locator('#aiCompare').click();
+  await page.locator('#aiRun').click();
   await page.locator('#aiCancel').click();
   assert.equal(await page.evaluate(()=>prep.busy),false);
   await page.locator('#aiManager summary').click();

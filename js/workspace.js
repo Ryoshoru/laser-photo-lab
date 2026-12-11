@@ -10,7 +10,9 @@ function syncRecipe(){
   for (const id of ['material', 'wmm', 'hmm', 'dpi', 'algo']) $(id).value = params[id];
   for (const id of ['invert', 'lockAspect', 'mirror']) $(id).checked = params[id];
   $('recipeMode').value = params.mode;
-  $('contentProfile').value = params.content;
+  for (const option of $('contentProfile').querySelectorAll('input')) {
+    option.checked = option.value === params.content;
+  }
   for (const id of ['brightness', 'contrast', 'gamma', 'usRadius', 'usAmount', 'detail']) {
     $(id).value = $(id + 'N').value = params[id];
   }
@@ -36,7 +38,7 @@ function updateRecipeInfo(){
   let tone = MATERIALS[params.material].invert ? 'Light marks' : 'Dark marks';
   if (params.invert !== MATERIALS[params.material].invert) tone += ' · inversion overridden';
   const custom = params.mode !== 'legacy' && params.materialCurves[params.material];
-  $('polarity').textContent = tone + (custom ? ' · custom response curve' : ' · provisional profile');
+  $('polarity').textContent = tone + (custom ? ' · calibrated response' : '');
   $('markColor').value = params.markColor || MATERIALS[params.material].burn;
   syncMachineProfile();
 }
@@ -178,20 +180,16 @@ for (const id of ['material', 'contentProfile', 'recipeMode', 'mirror', 'lockAsp
   $(id).addEventListener(id === 'btnResetAdj' ? 'click' : 'change', storeRecipe);
 }
 
-const ADVANCED_KEY = 'laserPhotoLab.advanced';
-function setAdvancedMode(enabled) {
-  document.body.classList.toggle('show-advanced', enabled);
-  $('advancedMode').setAttribute('aria-pressed', String(enabled));
-  $('aiAdvanced')?.setAttribute('aria-pressed', String(enabled));
-  document.dispatchEvent(new Event('lab-advanced-change'));
-  if (!enabled && params.view === 'enhanced') selectView('material');
-}
-
-try { setAdvancedMode(localStorage.getItem(ADVANCED_KEY) === 'true'); } catch {}
-$('advancedMode').onclick = () => {
-  const enabled = !document.body.classList.contains('show-advanced');
-  setAdvancedMode(enabled);
-  try { localStorage.setItem(ADVANCED_KEY, String(enabled)); } catch {}
+const SCALE_KEY = 'laserPhotoLab.uiScale';
+const scaleControl = $('uiScale');
+let savedScale;
+try { savedScale = localStorage.getItem(SCALE_KEY); } catch {}
+if ([...scaleControl.options].some(option => option.value === savedScale)) scaleControl.value = savedScale;
+document.documentElement.style.setProperty('--ui-scale', scaleControl.value + '%');
+scaleControl.onchange = () => {
+  document.documentElement.style.setProperty('--ui-scale', scaleControl.value + '%');
+  applyZoom();
+  try { localStorage.setItem(SCALE_KEY, scaleControl.value); } catch {}
 };
 
 try {

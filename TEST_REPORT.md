@@ -1,4 +1,4 @@
-# Laser Photo Lab 0.1.0 test and benchmark report
+# Laser Photo Lab test and benchmark report
 
 10 December 2026
 

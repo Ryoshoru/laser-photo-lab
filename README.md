@@ -2,6 +2,8 @@
 
 Laser Photo Lab is a material-first photo preparation app for laser engraving. It is an independent fork of [Laser Dither Studio](https://github.com/laperiut/dither-studio) at revision `c722582e87486e164851339181afd3523f7f04f5`. Open either portable HTML file directly in a modern browser. Both work from disk with no network connection. Photo processing and AI inference run on the device.
 
+[Open the AI editor](https://ryoshoru.github.io/laser-photo-lab/ai/) · [Open the core editor](https://ryoshoru.github.io/laser-photo-lab/core/) · [Offline downloads](https://ryoshoru.github.io/laser-photo-lab/)
+
 ## What Laser Photo Lab adds
 
 | Area | Changes from Laser Dither Studio |

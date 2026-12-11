@@ -1,0 +1,53 @@
+name: Deploy Laser Photo Lab
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - uses: actions/configure-pages@v5
+      - name: Build both portable editions
+        run: |
+          node build-portable.js
+          node scripts/fetch-ai-assets.mjs .ai-assets
+          node build-portable.js --ai .ai-assets
+      - name: Assemble the static site
+        run: |
+          mkdir -p "$RUNNER_TEMP/laser-photo-lab/core" "$RUNNER_TEMP/laser-photo-lab/ai"
+          cp pages/index.html "$RUNNER_TEMP/laser-photo-lab/index.html"
+          cp dist/laser-photo-lab.html "$RUNNER_TEMP/laser-photo-lab/core/index.html"
+          cp dist/laser-photo-lab-ai.html "$RUNNER_TEMP/laser-photo-lab/ai/index.html"
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: ${{ runner.temp }}/laser-photo-lab
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: deployment

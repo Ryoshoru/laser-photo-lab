@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Prepare photos for laser engraving with local processing and optional AI.">
+  <title>Laser Photo Lab</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font: 16px/1.5 system-ui, sans-serif;
+      background: #13181e;
+      color: #eef4f7;
+    }
+    body { margin: 0; }
+    main { max-width: 42rem; margin: 0 auto; padding: clamp(2rem, 9vw, 6rem) 1.25rem 3rem; }
+    h1 { margin: 0; font-size: clamp(2rem, 7vw, 3.5rem); line-height: 1.1; }
+    p { margin: .65rem 0 0; color: #b6c3ce; }
+    nav { display: grid; gap: .75rem; margin: 2rem 0; }
+    .edition { padding: 1rem 1.25rem; border: 1px solid #3b4b58; border-radius: .65rem; background: #1c252e; }
+    .edition a { color: #b8dafa; font-weight: 650; }
+    .edition:first-child { border-color: #84b5e3; }
+    .edition p { margin-top: .2rem; }
+    h2 { margin: 0 0 .4rem; font-size: 1.1rem; }
+    a { color: #a9cced; text-underline-offset: .2em; }
+    a:focus-visible { outline: 2px solid #b8dafa; outline-offset: 4px; }
+    ul { margin: .4rem 0 0; padding-left: 1.4rem; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Laser Photo Lab</h1>
+    <p>Prepare photos for laser engraving. Image processing stays in your browser.</p>
+    <nav aria-label="Editors">
+      <div class="edition">
+        <a href="./ai/">Open AI editor</a>
+        <p>Background removal, 4× upscaling, and model comparison. About 58 MB to load.</p>
+      </div>
+      <div class="edition">
+        <a href="./core/">Open core editor</a>
+        <p>Material profiles, dithering, previews, and engraving export. About 233 KB to load.</p>
+      </div>
+    </nav>
+    <h2>Offline downloads</h2>
+    <p>Save either HTML file and open it directly in your browser.</p>
+    <ul>
+      <li><a href="./ai/index.html" download="laser-photo-lab-ai.html">Download AI edition</a></li>
+      <li><a href="./core/index.html" download="laser-photo-lab.html">Download core edition</a></li>
+    </ul>
+  </main>
+</body>
+</html>

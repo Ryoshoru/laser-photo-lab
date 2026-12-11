@@ -56,7 +56,7 @@ Timings in Chromium are approximate measured inference times from the tested CPU
 | U²-Net-p FP32 | Included, Apache-2.0 | WASM, 1.33 s inference and 1.46 s total. A soft portion of the flag remained in this fixture. |
 | Real-ESRGAN General 4× natural | Included, BSD-3-Clause | WASM, 2.71 s inference and 3.27 s total on 161 × 129 RGBA. |
 | Real-ESRGAN General 4× stronger denoise | Included, BSD-3-Clause | WASM, 2.53 s inference and 2.57 s total on the same input. |
-| InSPyReNet SwinB Plus Ultra FP32 | Optional 395 MB pinned local import | WASM, 51.29 s inference and 56.08 s total. Raw matte from the ONNX export. Native color refinement and implementation parity are pending. |
+| InSPyReNet SwinB Plus Ultra FP32 | 395 MB pinned asset. Available on first run in the hosted editor and as a local import for portable HTML. | WASM, 51.29 s inference and 56.08 s total in the original import test. Raw matte from the ONNX export. Native color refinement and implementation parity are pending. |
 | BEN3 public generator FP32 | Optional 434 MB pinned local import, rights acknowledgement | WASM, 70.95 s inference and 75.25 s total. This is the public generator checkpoint, with third-party terms. |
 | BRIA RMBG 1.4 FP16/FP32 | Experimental authorized import adapters | Public artifact size and checksums recorded. Authorized weights, native parity, actual inference and GPU compatibility pending. |
 | BRIA RMBG 2.0 FP16 | Experimental authorized import adapter | Official gated artifact size recorded. Publisher SHA-256 is hidden from the unauthenticated listing. Authorized weights, native parity, actual inference and GPU compatibility pending. |
@@ -64,7 +64,7 @@ Timings in Chromium are approximate measured inference times from the tested CPU
 
 The browser exercised sequential comparisons, selection before commit, mask inspection, material-card rendering, revert, interrupted work, bad ONNX rejection and the restricted-import acknowledgement. The SR tiled-versus-whole-image check on one odd-sized RGBA fixture yielded identical alpha and zero RGB byte difference in the measured seam band. That check covers the chosen 128 px tiles with 32 px context on this image. The 4× results restored visible edge definition but altered fine details on the highly reduced portrait. The 2× native-model option and broader SR quality tests remain pending.
 
-The permitted import UX was exercised with InSPyReNet and BEN3. No-model offline core, model-less startup, missing adapter and model job cancellation were exercised. Tests for long comparison memory growth, forced GPU failures, heavy FP16 graphs, browser storage persistence and labeled-mask IoU remain open. The interface uses session-only imports, so quota and eviction management are future work. The original source image stays intact.
+The permitted import UX was exercised with InSPyReNet and BEN3. No-model offline core, model-less startup, missing adapter and model job cancellation were exercised. Tests for long comparison memory growth, forced GPU failures, heavy FP16 graphs, and labeled-mask IoU remain open. Imported files are session-only. The hosted editor uses a best-effort browser cache for the pinned InSPyReNet weights. The original source image stays intact.
 
 ## Next validation
 

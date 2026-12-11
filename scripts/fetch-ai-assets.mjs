@@ -36,7 +36,8 @@ try {
     await fs.copyFile(path.join(temporary, 'package', 'dist', asset.file), path.join(dest, asset.file));
     await check(asset);
   }
-  for (const model of manifest.models.filter(model => model.bundled)) {
+  const hosted = process.argv.includes('--hosted');
+  for (const model of manifest.models.filter(model => model.bundled || hosted && model.hostedAsset)) {
     await fetchFile(model.source + '/resolve/' + model.revision + '/' + model.remoteFile + '?download=true', model.file);
     await check(model);
   }

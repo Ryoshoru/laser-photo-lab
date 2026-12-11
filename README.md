@@ -20,21 +20,21 @@ The fork retains the upstream dither algorithms, cropping, and board placement. 
 
 1. **Prepare the photo.** Open, drop, or paste a photo. Crop and orient it, then use **Remove background** in the AI edition if you want a cutout.
 2. **Set up the engraving.** Choose the material and image profile. Enter the finished dimensions and select your machine profile.
-3. **Review and export.** Inspect the material preview or switch to **Dots** to see the engraving mask. In the AI edition, use **Upscale image** here if the source is small for your chosen dimensions. Export the engraving PNG and check its size and polarity in LightBurn before enabling **Pass-Through**. [LightBurn Image Mode reference](https://docs.lightburnsoftware.com/latest/Reference/CutSettingsEditor/ImageMode/#pass-through)
+3. **Review and export.** Inspect the material preview or switch to **Dots** to see the engraving mask. In the AI edition, use **Upscale image** here if the source is small for your chosen dimensions. Use the floating **Engraving PNG** button below the preview and check the file’s size and polarity in LightBurn before enabling **Pass-Through**. [LightBurn Image Mode reference](https://docs.lightburnsoftware.com/latest/Reference/CutSettingsEditor/ImageMode/#pass-through)
 
-Open the adjustment groups in the sidebar for tone, sharpening, dithering, calibration, text, placement, and more export formats. Use **UI Scale** in the header to change the size of the controls without changing the engraving dimensions.
+**More** in the floating bar offers material mockups and 1-bit BMP. **Fit** recenters the preview. Turn on **Advanced** in the header to reveal resolution, tone, sharpening, dithering, calibration, text, and workpiece controls. Use **UI Scale** in the header to change the size of the controls without changing the engraving dimensions.
 
 Engraving PNG and 1-bit BMP encode black as laser on and white as laser off. A 1424 × 1479 export at 201 DPI has a physical size of about 179.95 × 186.90 mm. PNG pixels-per-metre rounding represents approximately 200.99 DPI when decoded. The output caps are 32 MP and 16,000 px per side.
 
 ## Machine profiles
 
-Under **Machine profile → Manage**, save a named resolution and estimated preview spot size. Apply that profile to another job or export its JSON and import it on another device. Applying a profile leaves the job dimensions, material, and image adjustments intact. The equivalent line interval is calculated from DPI. The spot size is used in the material preview. For material curves, image adjustments, and job dimensions, use the separate recipe JSON under **Export options**.
+Under **Machine profile → Manage**, save a named resolution and estimated preview spot size. Apply that profile to another job or export its JSON and import it on another device. Applying a profile leaves the job dimensions, material, and image adjustments intact. The equivalent line interval is calculated from DPI. The spot size is used in the material preview. For material curves, image adjustments, and job dimensions, use the separate recipe JSON under **Advanced → Recipes and calibration**.
 
 ## Slate reference and recipes
 
 **Tone and detail → Slate / Portrait – legacy reference** loads the screenshot settings. It sets black slate, inversion, 180 × 186.9 mm, 201 DPI, brightness 0, contrast +9, gamma 1, upstream unsharp radius 30 px and gain 70%, and Jarvis–Judice–Ninke dithering. It uses the original opaque-image processing order. Reapplying the recipe resets those values. **Reset adjustments** returns to Automatic and retains the current material, crop and dimensions. Manual mode gives direct access to the adjustment and dither controls.
 
-Use **Save recipe JSON** and **Import recipe** under **Export options** to move settings between copies. The app attempts to remember the last recipe locally. File-origin storage is browser dependent. Recipe files contain settings and AI provenance. Photos, cutouts, AI weights and crop coordinates are separate from recipe files.
+Use **Save recipe JSON** and **Import recipe** under **Advanced → Recipes and calibration** to move settings between copies. The app attempts to remember the last recipe locally. File-origin storage is browser dependent. Recipe files contain settings and AI provenance. Photos, cutouts, AI weights and crop coordinates are separate from recipe files.
 
 | Recipe field | Meaning |
 | --- | --- |
@@ -47,11 +47,11 @@ Use **Save recipe JSON** and **Import recipe** under **Export options** to move 
 
 The **Density test strip** exports nine known mark-density patches at the current DPI. For calibration, interpret response as normalized lightening on slate or normalized darkening on wood and enter the measured monotone pairs in an exported recipe. The app interpolates the inverse response before dithering and applies it in Automatic and Manual. The supplied materials use the nominal coverage mapping and provisional preview colors. Wood variants share that mapping with different preview tints.
 
-## Optional offline AI edition
+## AI edition
 
 Open `laser-photo-lab-ai.html` and choose **Remove background** under **Prepare the photo**. Check the models you want to try and choose **Run selected**. Hover over a model or select its info button to see what it is suited to. Choose a result below the preview and drag the divider to compare it with the original. Zoom and pan to inspect the edges, and switch between checkerboard, white, and black backgrounds. Choose **Use this result** to apply a candidate to the engraving. The same review controls are available for **Upscale image** under **Review & export**.
 
-**Compute and diagnostics** contains the device and compute settings. **Refine preview** contains the alpha mask, material simulation, and matte adjustments. **Undo last stage** or **Restore original** lets you roll back without replacing your original. You can export the prepared image as an RGBA PNG.
+With **Advanced** on, **Compute and diagnostics** contains the device and compute settings. **Refine preview** contains the alpha mask, material simulation, and matte adjustments. **Undo last stage** or **Restore original** lets you roll back without replacing your original. You can export the prepared image as an RGBA PNG.
 
 The included MODNet and U²-Net-p models serve portrait and general removal. The two Real-ESRGAN General variants provide 4× neural enlargement with different noise treatment. The editor shows the requested enlargement against the current physical output and flags that upscaling is optional when the source is already close to the target. For modest enlargement the included native 4× result is reduced to the final target. Above 4×, the app continues with a clearly displayed scale notice. The standard raster export always uses your chosen size and DPI.
 
@@ -59,9 +59,11 @@ The preferred order is removal followed by upscale. Reapplying removal invalidat
 
 ### Model import and device check
 
-Expand **Import a model**. Choose an optional model/build, follow its source and terms link if you need to obtain the artifact, and import the corresponding single-file ONNX from disk. Bundled models are ready to use from the editor. Files are held for the session. Re-import them after reopening the HTML. The model manager checks the expected file size and publisher or measured SHA-256 where available, and validates graph signatures before processing. For gated RMBG 2.0 the publisher does not expose a checksum in the unauthenticated file listing. The app records the local hash and checks the graph at load time.
+The GitHub Pages AI editor includes the MIT-licensed **InSPyReNet** in the model checklist. The 395 MB model loads when you select and run it. The editor caches the verified weights when browser storage is available. The portable HTML includes MODNet, U²-Net-p, and Real-ESRGAN directly. To use InSPyReNet from disk, download and import it from **Browse more models**.
 
-**Commercial use only** is the default. BRIA weights and the BEN3 public generator are separate optional imports with rights acknowledgement. Confirm the rights for your intended use before importing. If commercial rights apply, confirm them separately. The BRIA and DINOv3 terms are available from the model manager. There are no embedded restricted weights or automatic model downloads. [BRIA RMBG 1.4](https://huggingface.co/briaai/RMBG-1.4) · [BRIA RMBG 2.0](https://huggingface.co/briaai/RMBG-2.0) · [BEN3](https://huggingface.co/PramaLLC/BEN3) · [DINOv3 terms](https://github.com/facebookresearch/dinov3/blob/main/LICENSE.md)
+**Browse more models** explains each optional model, shows its usage terms and processing requirements, and links to the exact ONNX download. After downloading, choose **Import ONNX** on the matching card. Imported files are held for the session. The model manager checks file size and SHA-256 where a reference is available and validates graph signatures before processing.
+
+**Commercial use only** is the default. BRIA weights and the BEN3 public generator are separate optional imports with rights acknowledgement. The model cards and checklist tooltips show which models permit commercial use and which require separate confirmation. [BRIA RMBG 1.4](https://huggingface.co/briaai/RMBG-1.4) · [BRIA RMBG 2.0](https://huggingface.co/briaai/RMBG-2.0) · [BEN3](https://huggingface.co/PramaLLC/BEN3) · [DINOv3 terms](https://github.com/facebookresearch/dinov3/blob/main/LICENSE.md)
 
 **Check WebGPU device** reports adapter availability and relevant limits. **Run device self-test** executes a small Real-ESRGAN operation and reports the observed provider. Choose **WebGPU only** to require WebGPU. Auto may use the tested WASM fallback. The adapter report concerns browser capabilities. The model must finish successfully before a provider is reported. InSPyReNet and BEN3 can take about a minute on the tested CPU. Cancel terminates the current worker. Core editing and export remain independent of it.
 
@@ -75,7 +77,7 @@ node scripts/fetch-ai-assets.mjs .ai-assets
 node build-portable.js --ai .ai-assets
 ```
 
-The build produces `dist/laser-photo-lab.html` and `dist/laser-photo-lab-ai.html`. The two files are self-contained. The build verifies SHA-256 before embedding runtime and model payloads. Runtime code, WASM and ONNX bytes are embedded and loaded through local Blob URLs. The upstream MIT license, texture sources, ONNX Runtime notices and bundled model licenses are included.
+The build produces `dist/laser-photo-lab.html` and `dist/laser-photo-lab-ai.html`. The two files are self-contained. For a hosted build, add `--hosted` to both AI commands and publish `dist/models/` alongside the AI HTML. The build verifies SHA-256 before embedding runtime and model payloads. Runtime code, WASM and ONNX bytes are embedded and loaded through local Blob URLs. The upstream MIT license, texture sources, ONNX Runtime notices and bundled model licenses are included.
 
 For validation, see [TEST_REPORT.md](TEST_REPORT.md). To repeat browser smoke tests use Playwright with Chromium installed. Optionally point `CHROMIUM_BIN` to an existing executable. Set `LAB_BENCHMARK_TARGET` to the calibration target extracted from the handoff ZIP.
 

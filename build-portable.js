@@ -19,6 +19,7 @@ const aiDir = process.argv[2] === '--ai' && process.argv[3];
 const notice = [read('LICENSE'), read('ASSETS.md')];
 if (aiDir) {
   const manifest = JSON.parse(read('ai/models.json'));
+  manifest.hosted = process.argv.includes('--hosted');
   const load = name => fs.readFileSync(path.resolve(aiDir, name));
   const checked = asset => {
     const bytes = load(asset.file);
@@ -27,6 +28,14 @@ if (aiDir) {
     }
     return bytes;
   };
+  if (manifest.hosted) {
+    const modelsDir = path.join(__dirname, 'dist', 'models');
+    fs.mkdirSync(modelsDir, {recursive:true});
+    for (const model of manifest.models.filter(model => model.hostedAsset)) {
+      fs.writeFileSync(path.join(modelsDir, model.hostedAsset), checked(model));
+    }
+    notice.push(read('ai/INSPYRENET-LICENSE'));
+  }
   const assets = [
     data('ortModule', encoded(checked(manifest.runtime.module))),
     data('ortShim', encoded(checked(manifest.runtime.shim))),

@@ -21,7 +21,7 @@
       <option value="135">135%</option><option value="150">150%</option>
     </select>
   </label>
-  <button id="btnExportTop" class="primary" disabled>Export engraving PNG</button>
+  <button id="advancedMode" aria-pressed="false">Advanced</button>
 </header>
 
 <main>
@@ -37,10 +37,6 @@
         <label class="check"><input type="checkbox" id="cropCircle"> Circle crop</label>
         <label class="check"><input type="checkbox" id="mirror"> Mirror horizontally</label>
         <div class="btnrow"><button id="btnRotate">Rotate 90°</button></div>
-        <div class="btnrow" id="cropActions" style="display:none">
-          <button id="btnCropApply" class="primary">Apply crop</button>
-          <button id="btnCropCancel">Cancel</button>
-        </div>
       </details>
 
       <div id="cutoutControls" hidden>
@@ -114,7 +110,7 @@
         <button type="button" id="btnManageProfiles">Manage</button>
       </div>
       <p id="machineReadout" class="hint"></p>
-      <details class="tool-disclosure secondary-disclosure">
+      <details class="tool-disclosure secondary-disclosure" data-advanced>
         <summary>Resolution settings</summary>
         <div class="row"><label for="dpi">DPI</label><input id="dpi" type="number" min="10" max="1200" step="any" value="254"></div>
         <div class="row"><label for="interval">Interval (mm)</label><input id="interval" type="number" step="0.0001" min="0.0212" max="2.54" value="0.1"></div>
@@ -128,13 +124,9 @@
         <p class="hint" id="upscaleSummary">Optional for small photos</p>
       </div>
       <p id="pxInfo" class="hint"></p>
-      <div class="btnrow">
-        <button id="btnExport" disabled>Engraving PNG</button>
-        <button id="btnMockup" disabled>Mockup JPG</button>
-      </div>
     </section>
 
-    <details class="tool-disclosure">
+    <details class="tool-disclosure" data-advanced>
       <summary>Board / workpiece</summary>
       <label class="check"><input type="checkbox" id="boardOn"> Show board</label>
       <div id="boardCtl" style="display:none">
@@ -150,7 +142,7 @@
       </div>
     </details>
 
-    <details class="tool-disclosure">
+    <details class="tool-disclosure" data-advanced>
       <summary>Text</summary>
       <div class="btnrow">
         <button id="btnAddText" class="primary">Add text</button>
@@ -187,7 +179,7 @@
       <div class="hint">Drag text on the preview to position it. Text is stamped solid after dithering so it stays crisp in the exported PNG.</div>
     </details>
 
-    <details class="tool-disclosure">
+    <details class="tool-disclosure" data-advanced>
       <summary>Tone and detail</summary>
       <label for="recipeMode" class="field-label">Processing mode</label>
       <select id="recipeMode">
@@ -204,13 +196,13 @@
       <div class="btnrow"><button id="btnResetAdj">Reset adjustments</button></div>
     </details>
 
-    <details class="tool-disclosure">
+    <details class="tool-disclosure" data-advanced>
       <summary>Sharpening</summary>
       <div class="sliderRow"><label for="usRadius">Radius</label><input type="range" id="usRadius" min="0" max="60" step="1" value="0"><input type="number" id="usRadiusN" aria-label="usRadius value" min="0" max="60" step="1" value="0"></div>
       <div class="sliderRow"><label for="usAmount">Amount</label><input type="range" id="usAmount" min="0" max="1500" step="5" value="0"><input type="number" id="usAmountN" aria-label="usAmount value" min="0" max="1500" step="1" value="0"></div>
     </details>
 
-    <details class="tool-disclosure">
+    <details class="tool-disclosure" data-advanced>
       <summary>Dithering</summary>
       <select id="algo">
         <option value="jarvis" selected>Jarvis&ndash;Judice&ndash;Ninke (smooth photo)</option>
@@ -227,7 +219,7 @@
         <option value="threshold">Threshold 50% (no dither)</option>
       </select>
     </details>
-    <details class="tool-disclosure">
+    <details class="tool-disclosure" data-advanced>
       <summary>Material simulation</summary>
       <div class="row"><label for="spotMm">Est. spot (mm)</label><input type="number" id="spotMm" min="0.04" max="1" step="0.01" value="0.26"></div>
       <div class="row"><label for="markStrength">Mark strength</label><input id="markStrength" type="number" step="0.05" min="0.1" max="1.5" value="1"></div>
@@ -236,9 +228,8 @@
       <label class="check"><input id="textureRotate" type="checkbox"> Rotate texture 90°</label>
     </details>
 
-    <details class="tool-disclosure">
-      <summary>Export options</summary>
-      <div class="btnrow"><button id="btnBmp" disabled>1-bit BMP</button><button id="btnDiagnostic" disabled>Coverage PNG</button></div>
+    <details class="tool-disclosure" data-advanced>
+      <summary>Recipes and calibration</summary>
       <div class="btnrow"><button id="btnStrip">Density test strip</button></div>
       <div class="btnrow"><button id="btnRecipeSave">Save recipe JSON</button><button id="btnRecipeOpen">Import recipe</button></div>
       <p class="hint" id="recipeImportNote"></p>
@@ -254,13 +245,13 @@
         <button data-view="material" aria-pressed="true">Material</button>
         <button data-view="dots" aria-pressed="false">Dots</button>
         <button data-view="original" aria-pressed="false">Original</button>
-        <button data-view="enhanced" aria-pressed="false">Grayscale</button>
+        <button data-advanced data-view="enhanced" aria-pressed="false">Grayscale</button>
         <button data-view="compare" aria-pressed="false">Compare</button>
       </div>
       <span class="spacer"></span>
       <input type="range" id="compareDivider" min="0" max="100" value="50" aria-label="Compare split" hidden>
       <input type="checkbox" id="previewMat" checked hidden>
-      <button id="btnEngrave" class="quiet" title="Toggle simulated engraving and raw dots on the material">Material dots</button>
+      <button id="btnEngrave" data-advanced class="quiet" title="Toggle simulated engraving and raw dots on the material">Material dots</button>
       <label for="zoom" class="sr-only">Zoom</label>
       <select id="zoom" style="width:90px">
         <option value="fit" selected>Fit</option>
@@ -273,14 +264,38 @@
       </select>
     </div>
     <div id="warn" role="status"></div>
-    <div id="stage">
-      <div id="dropMsg"><svg viewBox="0 0 56 56" width="56" height="56" aria-hidden="true"><rect x="7" y="12" width="42" height="32" rx="5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="21" cy="23" r="3" fill="currentColor"/><path d="m8 38 12-9 7 6 8-11 13 14" stroke="currentColor" stroke-width="2" fill="none" stroke-linejoin="round"/></svg><b>Drop a photo here</b><span>Open a file or paste from your clipboard</span></div>
-      <div id="boardWrap" style="display:none">
-        <canvas id="boardBg"></canvas>
-        <canvas id="previewCanvas"></canvas>
+    <div class="preview-space">
+      <div id="stage">
+        <div id="dropMsg"><svg viewBox="0 0 56 56" width="56" height="56" aria-hidden="true"><rect x="7" y="12" width="42" height="32" rx="5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="21" cy="23" r="3" fill="currentColor"/><path d="m8 38 12-9 7 6 8-11 13 14" stroke="currentColor" stroke-width="2" fill="none" stroke-linejoin="round"/></svg><b>Drop a photo here</b><span>Open a file or paste from your clipboard</span></div>
+        <div id="boardWrap" style="display:none">
+          <canvas id="boardBg"></canvas>
+          <canvas id="previewCanvas"></canvas>
+        </div>
+        <canvas id="cropCanvas" style="display:none"></canvas>
+        <span id="busy" role="status">Rendering…</span>
       </div>
-      <canvas id="cropCanvas" style="display:none"></canvas>
-      <span id="busy" role="status">Rendering…</span>
+      <div id="previewActions" hidden>
+        <div id="exportActions" class="action-pill" role="group" aria-label="Preview and export">
+          <button id="btnFit" class="pill-quiet" type="button" aria-label="Fit preview" title="Fit preview">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/></svg><span>Fit</span>
+          </button>
+          <button id="btnExport" class="primary" type="button" disabled>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>Engraving PNG
+          </button>
+          <button id="btnMoreExports" class="pill-quiet" type="button" popovertarget="exportMenu" aria-label="More export options">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg><span>More</span>
+          </button>
+        </div>
+        <div id="cropActions" class="action-pill" role="group" aria-label="Crop actions" hidden>
+          <button id="btnCropCancel" class="pill-quiet" type="button">Cancel</button>
+          <button id="btnCropApply" class="primary" type="button">Apply crop</button>
+        </div>
+        <div id="exportMenu" popover role="group" aria-label="More export options">
+          <button id="btnMockup" type="button" disabled>Material mockup <span>JPG</span></button>
+          <button id="btnBmp" type="button" disabled>Engraving bitmap <span>1-bit BMP</span></button>
+          <button id="btnDiagnostic" type="button" data-advanced disabled>Coverage map <span>PNG</span></button>
+        </div>
+      </div>
     </div>
     <footer><span id="info"></span><span class="hint">Scroll to zoom · Middle-drag to pan</span></footer>
     <div id="minimap">

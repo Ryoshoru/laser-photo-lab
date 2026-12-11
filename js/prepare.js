@@ -3,6 +3,8 @@
 const aiManifest = JSON.parse($('modelManifest').textContent);
 const aiModels = aiManifest.models;
 const aiImports = new Map();
+const hostedWeights = new Map();
+let modelDownload;
 const selectedByTask = new Map();
 const modelHelp = {
   modnet: 'Made for portraits. A good first choice for people, especially around hair and shoulders.',
@@ -25,10 +27,12 @@ function aiStatus(text){
   $('aiStatus').hidden = !text;
 }
 
-function importStatus(text){ $('aiImportStatus').textContent = text; }
+function hostedModel(model){
+  return aiManifest.hosted && model.hostedAsset && /^https?:$/.test(location.protocol);
+}
 
 function permittedModel(model){
-  if (model.bundled) return true;
+  if (model.bundled || hostedModel(model)) return true;
   const entry = aiImports.get(model.id);
   return !!entry && (!model.restricted || entry.authorized && (!$('aiCommercial').checked || entry.commercial));
 }
@@ -56,6 +60,19 @@ function selectedModels(models){
   return models.filter(model => selection.has(model.id));
 }
 
+function modelLicense(model){
+  const badge = document.createElement('span');
+  const entry = aiImports.get(model.id);
+  const restricted = model.restricted && !(entry?.authorized && entry.commercial);
+  badge.className = 'model-badge' + (restricted ? ' restricted' : '');
+  badge.textContent = !restricted ? 'Commercial use allowed'
+    : model.id === 'ben3' ? 'Commercial rights required' : 'Non-commercial by default';
+  const terms = document.createElement('span');
+  terms.className = 'model-license';
+  terms.textContent = model.license;
+  return [badge, terms];
+}
+
 function makeModelChoice(model){
   const row = document.createElement('div');
   row.className = 'ai-model';
@@ -68,7 +85,8 @@ function makeModelChoice(model){
   const title = document.createElement('strong');
   title.textContent = name;
   const subtitle = document.createElement('small');
-  subtitle.textContent = specialty;
+  subtitle.textContent = specialty + (hostedModel(model) && !hostedWeights.has(model.id) ? ' · ' +
+    Math.round(model.size / 1e6) + ' MB on first run' : '');
   copy.append(title, subtitle);
   label.append(checkbox, copy);
   row.append(label);
@@ -81,7 +99,12 @@ function makeModelChoice(model){
   const tip = document.createElement('div');
   tip.id = 'model-help-' + model.id;
   tip.className = 'model-help';
-  tip.textContent = modelHelp[model.id];
+  const description = document.createElement('p');
+  description.textContent = modelHelp[model.id];
+  const license = document.createElement('p');
+  license.className = 'model-license-line';
+  license.append(...modelLicense(model));
+  tip.append(description, license);
   checkbox.setAttribute('aria-describedby', tip.id);
   if (typeof tip.showPopover === 'function') {
     tip.setAttribute('popover', 'auto');
@@ -126,7 +149,7 @@ function makeModelChoice(model){
     };
   } else {
     tip.hidden = true;
-    label.title = tip.textContent;
+    label.title = modelHelp[model.id] + ' ' + license.textContent;
     info.onclick = () => { tip.hidden = !tip.hidden; };
   }
   row.append(info, tip);
@@ -143,7 +166,8 @@ function refreshAi(){
   const models = selectableModels(prep.task);
   const selected = new Set(selectedModels(models).map(model => model.id));
   const root = $('aiModelChoices');
-  const listKey = models.map(model => model.id).join(' ');
+  const listKey = models.map(model =>
+    [model.id, aiImports.get(model.id)?.commercial, hostedWeights.has(model.id)].join(':')).join(' ');
   if (root.dataset.models !== listKey) {
     root.dataset.models = listKey;
     if (models.length) root.replaceChildren(...models.map(makeModelChoice));
@@ -154,8 +178,8 @@ function refreshAi(){
     checkbox.disabled = prep.busy;
   }
   $('aiRun').disabled = !state.source || params.mode === 'legacy' || prep.busy || !selected.size;
-  for (const id of ['aiBackend', 'aiDevice', 'aiSelfTest', 'aiCommercial', 'aiImport', 'aiForget',
-    'aiImportModel', 'aiAuth', 'aiAuthCommercial']) $(id).disabled = prep.busy;
+  for (const id of ['aiBackend', 'aiDevice', 'aiSelfTest', 'aiBrowseModels']) $(id).disabled = prep.busy;
+  $('aiBrowseModels').hidden = prep.task !== 'remove';
   const factor = prep.task === 'upscale' && requestedScale(prep.remove?.surface || state.source);
   $('aiScaleNote').hidden = !factor;
   $('aiScaleNote').textContent = factor
@@ -173,22 +197,9 @@ function refreshAi(){
   $('upscaleSummary').textContent = prep.upscale ? 'Upscaling applied' : 'Optional for small photos';
 }
 
-function describeImport(){
-  const model = aiModels.find(m => m.id === $('aiImportModel').value);
-  const entry = aiImports.get(model.id);
-  $('aiRights').hidden = !model.restricted;
-  $('aiAuth').checked = entry?.authorized || false;
-  $('aiAuthCommercial').checked = entry?.commercial || false;
-  const pinned = /^[0-9a-f]{40}$/.test(model.revision);
-  $('aiModelSource').href = pinned ? model.source + '/blob/' + model.revision + '/' + model.remoteFile : model.source;
-  $('aiAdditionalTerms').hidden = !model.additionalTerms;
-  if (model.additionalTerms) $('aiAdditionalTerms').href = model.additionalTerms;
-  $('aiForget').hidden = !entry;
-  $('aiModelInfo').textContent = `${(model.size/1e6).toFixed(1)} MB · ${model.license}` +
-    (entry ? ' · Imported for this session' : '');
-}
-
 function stopWorker(){
+  modelDownload?.abort();
+  modelDownload = null;
   if (aiWorker) aiWorker.terminate();
   aiWorker = null;
   aiWorkerPrimed = false;
@@ -426,11 +437,38 @@ function updateReview(){
 
 $('aiApply').onclick = () => applyCandidate(prep.preview);
 
-function workerModel(model, input, backend = $('aiBackend').value, tileSize = 128){
+async function loadHostedWeights(model){
+  if (hostedWeights.has(model.id)) return hostedWeights.get(model.id);
+  const signal = modelDownload.signal;
+  const url = new URL('models/' + model.hostedAsset, location.href);
+  const cache = await window.caches?.open('laser-photo-lab-models-v1').catch(() => null);
+  const cached = await cache?.match(url.href).catch(() => null);
+  let file = cached && await cached.blob().catch(() => null);
+  signal.throwIfAborted();
+  if (file?.size !== model.size) {
+    aiStatus(`Downloading ${model.label.split(' · ')[0]} (${Math.round(model.size / 1e6)} MB)…`);
+    const piece = model.sha256.match(/.{2}/g).map(hex => String.fromCharCode(parseInt(hex, 16))).join('');
+    const response = await fetch(url.href, {signal, integrity:'sha256-' + btoa(piece)}).catch(error => {
+      if (signal.aborted) throw error;
+      throw new Error('Could not download the verified model. Try again when online.');
+    });
+    if (!response.ok) throw new Error('Model download failed. Try again when online.');
+    file = await response.blob();
+    if (file.size !== model.size) throw new Error('Model download is incomplete. Try again.');
+    void cache?.put(url.href, new Response(file)).catch(() => {});
+  }
+  hostedWeights.set(model.id, file);
+  return file;
+}
+
+async function workerModel(model, input, backend = $('aiBackend').value, tileSize = 128){
+  const run = prep.run;
+  const weights = model.bundled ? $('weights-' + model.id).textContent
+    : hostedModel(model) ? await loadHostedWeights(model) : aiImports.get(model.id).file;
+  if (run !== prep.run) throw new Error('Cancelled');
   const {width, height} = input;
   const {data: pixels} = input.getContext('2d', {willReadFrequently:true}).getImageData(0, 0, width, height);
-  const data = {model, width, height, pixels, backend, tileSize, weights: model.bundled ?
-    $('weights-' + model.id).textContent : aiImports.get(model.id).file};
+  const data = {model, width, height, pixels, backend, tileSize, weights};
   if (!aiWorkerPrimed) {
     data.module64 = $('ortModule').textContent;
     data.wasm64 = $('ortWasm').textContent;
@@ -455,6 +493,7 @@ async function startPreparation(){
     return;
   }
   const token = ++prep.run;
+  modelDownload = new AbortController();
   prep.input = source;
   prep.results = [];
   prep.preview = null;
@@ -483,71 +522,129 @@ async function startPreparation(){
     }
   } finally {
     if (token === prep.run) {
+      modelDownload = null;
       prep.busy = false;
       refreshAi();
     }
   }
 }
 
-for (const model of aiModels.filter(model => !model.bundled)) {
-  $('aiImportModel').add(new Option(model.label, model.id));
-}
-$('aiImportModel').onchange = () => { importStatus(''); describeImport(); };
 $('aiBackend').onchange = refreshAi;
-$('aiCommercial').onchange = () => {
+function updateCommercialModels(){
   const remove = prep.remove && aiModels.find(m => m.id === prep.remove.provenance.id);
-  if (remove && !permittedModel(remove)) {
+  if (remove?.restricted && !permittedModel(remove)) {
     prep.remove = prep.upscale = null;
     applyStages();
-    aiStatus('The applied model result was cleared for commercial mode.');
+    aiStatus('The current license settings exclude the applied result.');
   }
   refreshAi();
   updateReview();
+}
+$('aiCommercial').onchange = () => {
+  updateCommercialModels();
+  renderModelLibrary();
 };
-$('aiAuth').onchange = $('aiAuthCommercial').onchange = () => {
-  const entry = aiImports.get($('aiImportModel').value);
-  if (entry) {
-    entry.authorized = $('aiAuth').checked;
-    entry.commercial = $('aiAuthCommercial').checked;
-    $('aiCommercial').onchange();
+
+function modelCard(model){
+  const card = $('aiModelCard').content.firstElementChild.cloneNode(true);
+  const get = selector => card.querySelector(selector);
+  card.dataset.model = model.id;
+  get('h3').textContent = model.label;
+  get('.model-card-copy').textContent = modelHelp[model.id];
+  const [badge, terms] = modelLicense(model);
+  const specs = document.createElement('span');
+  specs.textContent = `${Math.round(model.size / 1e6)} MB · ${model.fp16 ? 'WebGPU with FP16' : model.wasm ? 'WebGPU or CPU' : 'WebGPU'}`;
+  get('.model-card-meta').append(badge, specs);
+  get('.model-card-meta').after(terms);
+  const download = get('[data-download]');
+  download.href = model.source + '/resolve/' + model.revision + '/' + model.remoteFile + '?download=true';
+  get('[data-source]').href = model.modelPage || model.source;
+  if (model.id === 'rmbg20') download.textContent = 'Download ONNX (sign-in)';
+  const additionalTerms = get('[data-terms]');
+  if (model.additionalTerms) {
+    additionalTerms.href = model.additionalTerms;
+    additionalTerms.textContent = 'DINOv3 terms';
+    additionalTerms.hidden = false;
   }
-};
-$('aiImport').onclick = () => {
-  const model = aiModels.find(m => m.id === $('aiImportModel').value);
-  if (model.restricted && !$('aiAuth').checked) {
-    importStatus('Review the model terms and confirm applicable rights before importing.');
-    return;
+  const input = get('input[type=file]');
+  const rights = get('.model-rights');
+  const authorized = get('[data-authorized]');
+  const commercial = get('[data-commercial]');
+  const importButton = get('[data-import]');
+  const forget = get('[data-forget]');
+  const status = get('.model-status');
+  const entry = aiImports.get(model.id);
+  rights.hidden = !model.restricted;
+  authorized.checked = entry?.authorized || false;
+  commercial.checked = entry?.commercial || false;
+  forget.hidden = !entry;
+  function showLicense(){
+    const updated = modelLicense(model)[0];
+    badge.className = updated.className;
+    badge.textContent = updated.textContent;
   }
-  $('aiModelFile').click();
+  function refreshCard(){
+    status.textContent = !aiImports.has(model.id) ? '' : permittedModel(model)
+      ? 'Imported for this session.' : 'Imported. The current usage settings exclude it.';
+    showLicense();
+  }
+  refreshCard();
+  authorized.onchange = commercial.onchange = () => {
+    const installed = aiImports.get(model.id);
+    if (!installed) return;
+    installed.authorized = authorized.checked;
+    installed.commercial = commercial.checked;
+    updateCommercialModels();
+    refreshCard();
+  };
+  importButton.onclick = () => {
+    if (model.restricted && !authorized.checked) {
+      rights.open = true;
+      status.textContent = 'Review the model terms and confirm applicable rights before importing.';
+      authorized.focus();
+    } else input.click();
+  };
+  input.onchange = async () => {
+    const file = input.files[0];
+    input.value = '';
+    if (!file) return;
+    try {
+      if (!file.name.toLowerCase().endsWith('.onnx') || file.size !== model.size) {
+        throw new Error('Choose the exact single-file ONNX build linked on this card.');
+      }
+      importButton.disabled = true;
+      status.textContent = 'Verifying the local model file…';
+      const checksum = await crypto.subtle.digest('SHA-256', await file.arrayBuffer());
+      const sha = Array.from(new Uint8Array(checksum), n => n.toString(16).padStart(2, '0')).join('');
+      if (model.sha256 && sha !== model.sha256) throw new Error('SHA-256 does not match the listed artifact.');
+      aiImports.set(model.id, {file, authorized:authorized.checked, commercial:commercial.checked, sha});
+      forget.hidden = false;
+      refreshAi();
+      refreshCard();
+    } catch (error) { status.textContent = error.message; }
+    finally { importButton.disabled = false; }
+  };
+  forget.onclick = () => {
+    aiImports.delete(model.id);
+    forget.hidden = true;
+    updateCommercialModels();
+    clearComparison();
+    prepareInput();
+    refreshCard();
+    status.textContent = 'Model import removed.';
+  };
+  return card;
+}
+
+function renderModelLibrary(){
+  const models = aiModels.filter(model => model.task === 'remove' && !model.bundled && !hostedModel(model));
+  $('aiModelCards').replaceChildren(...models.map(modelCard));
+}
+$('aiBrowseModels').onclick = () => {
+  renderModelLibrary();
+  $('aiLibrary').showModal();
 };
-$('aiModelFile').onchange = async e => {
-  const file = e.target.files[0];
-  e.target.value = '';
-  if (!file) return;
-  const model = aiModels.find(m => m.id === $('aiImportModel').value);
-  const authorized = $('aiAuth').checked, commercial = $('aiAuthCommercial').checked;
-  try {
-    if (!file.name.toLowerCase().endsWith('.onnx') || file.size !== model.size) {
-      throw new Error('Choose the exact single-file ONNX build listed for this model.');
-    }
-    importStatus('Verifying the local model file…');
-    const checksum = await crypto.subtle.digest('SHA-256', await file.arrayBuffer());
-    const sha = Array.from(new Uint8Array(checksum), n => n.toString(16).padStart(2, '0')).join('');
-    if (model.sha256 && sha !== model.sha256) throw new Error('SHA-256 does not match the listed artifact.');
-    aiImports.set(model.id, {file, authorized, commercial, sha});
-    describeImport();
-    refreshAi();
-    importStatus(model.label + ' imported for this session.');
-  } catch (error) { importStatus(error.message); }
-};
-$('aiForget').onclick = () => {
-  aiImports.delete($('aiImportModel').value);
-  $('aiCommercial').onchange();
-  describeImport();
-  importStatus('Model import removed.');
-  clearComparison();
-  prepareInput();
-};
+
 $('aiDevice').onclick = async () => {
   if (prep.busy) return;
   const token = ++prep.run;
@@ -646,5 +743,4 @@ document.addEventListener('lab-source-change', () => {
   aiStatus('');
   if ($('prepareDialog').open) prepareInput();
 });
-describeImport();
 refreshAi();

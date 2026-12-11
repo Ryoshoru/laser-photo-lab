@@ -139,9 +139,40 @@ document.querySelectorAll('[data-view]').forEach(button => {
   button.onclick = () => selectView(button.dataset.view);
 });
 $('compareDivider').oninput = drawPreview;
-$('btnExportTop').onclick = () => $('btnExport').click();
+$('btnFit').onclick = () => setZoom('fit');
+
+const exportMenu = $('exportMenu');
+const exportTrigger = $('btnMoreExports');
+function positionExportMenu(){
+  const trigger = exportTrigger.closest('.action-pill').getBoundingClientRect();
+  const width = exportMenu.offsetWidth;
+  exportMenu.style.bottom = Math.max(0, innerHeight - trigger.top + 6) + 'px';
+  exportMenu.style.left = Math.max(6, Math.min(trigger.right - width, innerWidth - width - 6)) + 'px';
+}
+if (typeof exportMenu.showPopover === 'function') {
+  exportMenu.addEventListener('toggle', event => { if (event.newState === 'open') positionExportMenu(); });
+  exportMenu.addEventListener('click', event => {
+    if (event.target.closest('button:not(:disabled)')) exportMenu.hidePopover();
+  });
+  const closeExportsOnResize = () => exportMenu.hidePopover();
+  window.addEventListener('resize', closeExportsOnResize);
+} else {
+  exportMenu.hidden = true;
+  exportTrigger.onclick = () => {
+    exportMenu.hidden = !exportMenu.hidden;
+    exportTrigger.setAttribute('aria-expanded', String(!exportMenu.hidden));
+    if (!exportMenu.hidden) positionExportMenu();
+  };
+  document.addEventListener('click', event => {
+    if (!exportMenu.hidden && !exportTrigger.contains(event.target) &&
+        (!exportMenu.contains(event.target) || event.target.closest('button:not(:disabled)'))) {
+      exportMenu.hidden = true;
+      exportTrigger.setAttribute('aria-expanded', 'false');
+    }
+  });
+}
 $('btnDiagnostic').onclick = () => {
-  if (!state.base || $('btnExportTop').disabled) return;
+  if (!state.base || $('btnExport').disabled) return;
   const {W, H, coverage} = state.base;
   const canvas = document.createElement('canvas');
   canvas.width = W;
@@ -179,6 +210,21 @@ for (const id of ['material', 'contentProfile', 'recipeMode', 'mirror', 'lockAsp
   'dpi', 'interval', 'invert', 'algo', 'btnResetAdj', ...['detail', 'brightness', 'contrast', 'gamma', 'usRadius', 'usAmount'].flatMap(id => [id, id + 'N'])]){
   $(id).addEventListener(id === 'btnResetAdj' ? 'click' : 'change', storeRecipe);
 }
+
+const ADVANCED_KEY = 'laserPhotoLab.advanced';
+const advancedMode = $('advancedMode');
+function setAdvancedMode(enabled){
+  document.body.classList.toggle('show-advanced', enabled);
+  advancedMode.setAttribute('aria-pressed', String(enabled));
+  if (!enabled && ['materialDots', 'enhanced'].includes(params.view)) selectView('material');
+  document.dispatchEvent(new Event('lab-advanced-change'));
+}
+try { setAdvancedMode(localStorage.getItem(ADVANCED_KEY) === 'true'); } catch {}
+advancedMode.onclick = () => {
+  const enabled = advancedMode.getAttribute('aria-pressed') !== 'true';
+  setAdvancedMode(enabled);
+  try { localStorage.setItem(ADVANCED_KEY, String(enabled)); } catch {}
+};
 
 const SCALE_KEY = 'laserPhotoLab.uiScale';
 const scaleControl = $('uiScale');

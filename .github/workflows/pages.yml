@@ -27,14 +27,15 @@ jobs:
       - name: Build both portable editions
         run: |
           node build-portable.js
-          node scripts/fetch-ai-assets.mjs .ai-assets
-          node build-portable.js --ai .ai-assets
+          node scripts/fetch-ai-assets.mjs .ai-assets --hosted
+          node build-portable.js --ai .ai-assets --hosted
       - name: Assemble the static site
         run: |
           mkdir -p "$RUNNER_TEMP/laser-photo-lab/core" "$RUNNER_TEMP/laser-photo-lab/ai"
           cp pages/index.html "$RUNNER_TEMP/laser-photo-lab/index.html"
           cp dist/laser-photo-lab.html "$RUNNER_TEMP/laser-photo-lab/core/index.html"
           cp dist/laser-photo-lab-ai.html "$RUNNER_TEMP/laser-photo-lab/ai/index.html"
+          cp -R dist/models "$RUNNER_TEMP/laser-photo-lab/ai/models"
       - uses: actions/upload-pages-artifact@v4
         with:
           path: ${{ runner.temp }}/laser-photo-lab

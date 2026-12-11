@@ -93,7 +93,8 @@
     },
     {
       "id": "inspyrenet",
-      "label": "InSPyReNet \u00b7 SwinB Plus Ultra",
+      "label": "InSPyReNet \u00b7 detailed cutouts",
+      "hostedAsset": "inspyrenet-c108dd92.onnx",
       "task": "remove",
       "source": "https://huggingface.co/OS-Software/InSPyReNet-SwinB-Plus-Ultra-ONNX",
       "revision": "fe628d2d1465f775c707368a80248a2d5b5ad71f",

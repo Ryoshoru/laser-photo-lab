@@ -13,16 +13,19 @@ const config = {
 };
 
 async function download(page, selector, filename){
+  if (['#btnBmp','#btnMockup','#btnDiagnostic'].includes(selector) && await page.locator('#exportMenu').isHidden()) {
+    await page.locator('#btnMoreExports').click();
+  }
   const [file] = await Promise.all([page.waitForEvent('download'), page.locator(selector).click()]);
   await file.saveAs(path.join(config.output, filename));
   return fs.readFile(path.join(config.output, filename));
 }
 
-function waitRender(page){ return page.waitForFunction(() => !$('btnExportTop').disabled); }
+function waitRender(page){ return page.waitForFunction(() => !$('btnExport').disabled); }
 
 async function openImage(page, file){
   await page.locator('#fileInput').setInputFiles(file);
-  await page.waitForFunction(filename => $('filename').textContent === filename && !$('btnExportTop').disabled, path.basename(file));
+  await page.waitForFunction(filename => $('filename').textContent === filename && !$('btnExport').disabled, path.basename(file));
 }
 
 async function expose(page, id){
@@ -48,6 +51,12 @@ async function coreChecks(page){
   assert.equal(sample.width, 1000);
   assert.equal(sample.height, 711);
   await page.screenshot({path:path.join(config.output,'editor.png')});
+  assert.equal(await page.locator('#advancedMode').getAttribute('aria-pressed'),'false');
+  assert.ok(await page.locator('#btnExport').isVisible());
+  assert.ok(await page.locator('#btnFit').isVisible());
+  await page.selectOption('#zoom','2');
+  await page.locator('#btnFit').click();
+  assert.equal(await page.locator('#zoom').inputValue(),'fit');
   assert.equal(await page.locator('#uiScale').inputValue(), '120');
   await page.selectOption('#uiScale','100');
   assert.equal(await page.evaluate(()=>getComputedStyle(document.documentElement).fontSize),'16px');
@@ -57,14 +66,16 @@ async function coreChecks(page){
   await page.locator('#btnSample').click();
   await waitRender(page);
 
+  await page.locator('#advancedMode').click();
+  assert.equal(await page.locator('#advancedMode').getAttribute('aria-pressed'),'true');
   await expose(page,'recipeMode');
   await page.selectOption('#recipeMode','legacy');
   await waitRender(page);
   const legacy = await stats(page);
   assert.deepEqual([legacy.width,legacy.height],[1424,1479]);
-  const legacyPng = await download(page,'#btnExportTop','legacy.png');
-  await expose(page,'btnBmp');
+  const legacyPng = await download(page,'#btnExport','legacy.png');
   await download(page,'#btnBmp','legacy.bmp');
+  await expose(page,'btnStrip');
   await download(page,'#btnStrip','density-strip.png');
   await expose(page,'spotMm');
   for (const [selector,value] of [['#spotMm','0.40'],['#markStrength','1.4'],['#textureScale','2']]) {
@@ -74,7 +85,7 @@ async function coreChecks(page){
   }
   await page.locator('#textureRotate').check();
   await page.getByRole('button',{name:'Dots',exact:true}).click();
-  assert.deepEqual(await download(page,'#btnExportTop','legacy-preview-only.png'),legacyPng);
+  assert.deepEqual(await download(page,'#btnExport','legacy-preview-only.png'),legacyPng);
   await download(page,'#btnRecipeSave','legacy-recipe.json');
   await page.locator('#recipeInput').setInputFiles({
     name:'invalid.json',mimeType:'application/json',buffer:Buffer.from('{"version":999}'),
@@ -89,23 +100,25 @@ async function coreChecks(page){
   await openImage(page,fixture('astronaut.png'));
   await page.locator('.profile-option').filter({hasText:'People'}).click();
   await waitRender(page);
-  await download(page,'#btnExportTop','portrait-slate.png');
+  await download(page,'#btnExport','portrait-slate.png');
   await download(page,'#btnMockup','portrait-slate-mockup.jpg');
   await page.selectOption('#material','wood');
   await waitRender(page);
-  await download(page,'#btnExportTop','portrait-wood.png');
+  await download(page,'#btnExport','portrait-wood.png');
   await openImage(page,fixture('chelsea.png'));
   await page.locator('input[name=contentProfile][value=people]').focus();
   await page.keyboard.press('ArrowRight');
   await page.keyboard.press('ArrowRight');
   assert.equal(await page.evaluate(()=>params.content),'animals');
   await waitRender(page);
-  await download(page,'#btnExportTop','cat-wood.png');
+  await download(page,'#btnExport','cat-wood.png');
   await download(page,'#btnMockup','cat-wood-mockup.jpg');
 
   // Use real crop, text, board and export controls before testing transparent data independently.
   await expose(page,'btnCrop');
   await page.locator('#btnCrop').click();
+  assert.ok(await page.locator('#btnCropApply').isVisible());
+  assert.ok(await page.locator('#btnExport').isHidden());
   await page.locator('#cropCircle').check();
   await page.locator('#btnCropApply').click();
   await waitRender(page);
@@ -130,7 +143,7 @@ async function coreChecks(page){
     params.wmm = 30; params.hmm = 10; params.dpi = 101.6;
     loadImage(c.toDataURL(),'alpha test');
   });
-  await page.waitForFunction(()=>$('filename').textContent==='alpha test' && !$('btnExportTop').disabled);
+  await page.waitForFunction(()=>$('filename').textContent==='alpha test' && !$('btnExport').disabled);
   for (const material of ['slate','wood']) {
     await page.selectOption('#material',material);
     await waitRender(page);
@@ -139,7 +152,7 @@ async function coreChecks(page){
       return [row[10],row[65],row[105],state.out.mask[state.out.W*20+105]];
     });
     assert.deepEqual(marks, material === 'slate' ? [0,1,0,0] : [1,0,0,0]);
-    await download(page,'#btnExportTop',`alpha-${material}.png`);
+    await download(page,'#btnExport',`alpha-${material}.png`);
   }
 
   await page.locator('#recipeInput').setInputFiles(path.join(config.output,'legacy-recipe.json'));
@@ -147,7 +160,7 @@ async function coreChecks(page){
   assert.deepEqual(await page.evaluate(()=>[params.material,params.dpi,params.contrast,params.usRadius,params.usAmount]), ['slate',201,9,30,70]);
   await page.evaluate(()=>{params.wmm=2000;params.hmm=2000;params.dpi=1200;scheduleRender()});
   await page.waitForFunction(()=>$('warn').textContent.includes('exceeds'));
-  assert.ok(await page.locator('#btnExportTop').isDisabled());
+  assert.ok(await page.locator('#btnExport').isDisabled());
   if (config.benchmark) {
     await page.evaluate(()=>{
       Object.assign(params,{wmm:180,hmm:186.9,dpi:201,lockAspect:false,mode:'automatic',content:'automatic',
@@ -167,7 +180,7 @@ async function coreChecks(page){
         await waitRender(page);
         const key = material + '-' + algo;
         benchmark[key] = await stats(page);
-        await download(page,'#btnExportTop',key+'.png');
+        await download(page,'#btnExport',key+'.png');
       }
     }
     await page.evaluate(()=>{params.wmm=360;params.hmm=373.8;scheduleRender()});
@@ -214,15 +227,25 @@ async function machineChecks(page){
 
 async function aiChecks(page){
   await openImage(page,fixture('astronaut.png'));
+  await page.locator('#advancedMode').click();
   await page.locator('#btnPrepare').click();
   assert.equal(await page.locator('#aiModelChoices input:checked').count(),1);
   assert.equal(await page.locator('#aiModelChoices input:checked').inputValue(),'u2netp');
   await page.locator('.ai-model').first().hover();
   await page.locator('#model-help-modnet').waitFor();
+  assert.ok(await page.locator('#model-help-modnet').getByText('Commercial use allowed').isVisible());
   await page.keyboard.press('Escape');
   assert.ok(await page.locator('#aiClose').isVisible());
-  assert.deepEqual(await page.locator('#aiImportModel option').evaluateAll(options=>options.map(option=>option.value)),
-    await page.evaluate(()=>aiModels.filter(model=>!model.bundled).map(model=>model.id)));
+  await page.locator('#aiBrowseModels').click();
+  assert.deepEqual(await page.locator('#aiModelCards article').evaluateAll(cards=>cards.map(card=>card.dataset.model)),
+    await page.evaluate(()=>aiModels.filter(model=>model.task==='remove' && !model.bundled).map(model=>model.id)));
+  for (const card of await page.locator('#aiModelCards article').all()) {
+    assert.ok((await card.locator('[data-download]').getAttribute('href')).includes('/resolve/'));
+    assert.ok((await card.locator('.model-card-copy').textContent()).length > 15);
+  }
+  assert.ok(await page.locator('[data-model=rmbg20]').getByText('Non-commercial by default').isVisible());
+  await page.screenshot({path:path.join(config.output,'model-library.png')});
+  await page.locator('#aiLibrary').getByRole('button',{name:'Close',exact:true}).click();
   await page.locator('#aiRun').click();
   await page.waitForFunction(()=>!prep.busy,{},{timeout:130000});
   assert.equal(await page.evaluate(()=>prep.results.filter(result=>!result.error).length),1);
@@ -293,7 +316,7 @@ async function aiChecks(page){
   await page.selectOption('#material','slate');
   await waitRender(page);
   assert.equal(await page.evaluate(()=>state.out.burn.some((bit,i)=>bit && state.out.mask[i]===0)),false);
-  await download(page,'#btnExportTop','slate-cutout.png');
+  await download(page,'#btnExport','slate-cutout.png');
 
   await openImage(page,fixture('astronaut-small-rgba.png'));
   await page.locator('#btnUpscale').click();
@@ -328,15 +351,17 @@ async function aiChecks(page){
   await page.locator('#aiRun').click();
   await page.locator('#aiCancel').click();
   assert.equal(await page.evaluate(()=>prep.busy),false);
-  await page.locator('#aiManager summary').click();
-  await page.selectOption('#aiImportModel','rmbg14');
-  await page.locator('#aiImport').click();
-  await page.waitForFunction(()=>$('aiImportStatus').textContent.includes('confirm applicable rights'));
-  await page.selectOption('#aiImportModel','inspyrenet');
-  await page.locator('#aiModelFile').setInputFiles({
+  await page.locator('#aiClose').click();
+  await page.locator('#btnPrepare').click();
+  await page.locator('#aiBrowseModels').click();
+  const bria = page.locator('#aiModelCards [data-model=rmbg14]');
+  await bria.getByRole('button',{name:'Import ONNX'}).click();
+  assert.match(await bria.locator('.model-status').innerText(),/confirm applicable rights/);
+  const inspyrenet = page.locator('#aiModelCards [data-model=inspyrenet]');
+  await inspyrenet.locator('input[type=file]').setInputFiles({
     name:'bad.onnx',mimeType:'application/octet-stream',buffer:Buffer.from('invalid'),
   });
-  await page.waitForFunction(()=>$('aiImportStatus').textContent.includes('exact single-file'));
+  assert.match(await inspyrenet.locator('.model-status').innerText(),/exact single-file/);
   console.log(JSON.stringify({removal,upscale,seam},null,2));
 }
 

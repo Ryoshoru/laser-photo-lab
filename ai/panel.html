@@ -59,7 +59,7 @@
         </div>
       </details>
 
-      <details class="tool-disclosure" id="aiTuning">
+      <details class="tool-disclosure" id="aiTuning" data-advanced>
         <summary>Compute and diagnostics</summary>
         <div class="ai-controls">
           <label>Compute
@@ -72,25 +72,7 @@
         </div>
       </details>
 
-      <details class="tool-disclosure" id="aiManager">
-        <summary>Import a model</summary>
-        <div class="ai-controls">
-          <label>Optional model <select id="aiImportModel"></select></label>
-        </div>
-        <input id="aiModelFile" type="file" accept=".onnx" hidden>
-        <p class="hint" id="aiModelInfo"></p>
-        <p class="hint"><a id="aiModelSource" target="_blank" rel="noopener noreferrer">Get model and view terms</a> <a id="aiAdditionalTerms" target="_blank" rel="noopener noreferrer" hidden>DINOv3 terms</a></p>
-        <div id="aiRights" hidden>
-          <label class="check"><input id="aiAuth" type="checkbox"> I have the rights required by these model terms for my intended use.</label>
-          <label class="check"><input id="aiAuthCommercial" type="checkbox"> My rights cover commercial use.</label>
-        </div>
-        <div class="btnrow">
-          <button id="aiImport">Choose ONNX file</button>
-          <button id="aiForget" hidden>Remove import</button>
-        </div>
-        <label class="check"><input type="checkbox" id="aiCommercial" checked> Commercial use only</label>
-        <p class="hint" id="aiImportStatus" role="status"></p>
-      </details>
+      <button id="aiBrowseModels" type="button">Browse more models</button>
       <div class="aiStageActions" id="aiStageActions" hidden>
         <button id="aiUndo" disabled>Undo last stage</button>
         <button id="aiReset" disabled>Restore original</button>
@@ -98,4 +80,37 @@
       </div>
     </div>
   </div>
+</dialog>
+
+<dialog id="aiLibrary" class="lab-dialog" aria-labelledby="aiLibraryTitle">
+  <div class="dialogHead">
+    <h2 id="aiLibraryTitle">More background removal models</h2>
+    <form method="dialog"><button class="quiet" autofocus>Close</button></form>
+  </div>
+  <label class="check"><input type="checkbox" id="aiCommercial" checked> Commercial use only</label>
+  <p class="hint">Download the listed ONNX file, then choose Import ONNX. Imported files are available for this session.</p>
+  <div id="aiModelCards"></div>
+  <template id="aiModelCard">
+    <article class="model-card">
+      <h3></h3>
+      <p class="model-card-copy"></p>
+      <p class="model-card-meta"></p>
+      <div class="model-card-actions">
+        <a data-download target="_blank" rel="noopener noreferrer">Download ONNX</a>
+        <a data-source target="_blank" rel="noopener noreferrer">Model page</a>
+      </div>
+      <details class="model-rights" hidden>
+        <summary>Usage terms</summary>
+        <a data-terms target="_blank" rel="noopener noreferrer" hidden>Additional terms</a>
+        <label class="check"><input type="checkbox" data-authorized> I have the rights required for my intended use.</label>
+        <label class="check"><input type="checkbox" data-commercial> My rights cover commercial use.</label>
+      </details>
+      <div class="model-card-actions">
+        <button type="button" data-import>Import ONNX</button>
+        <button type="button" data-forget hidden>Remove import</button>
+      </div>
+      <input type="file" accept=".onnx" hidden>
+      <p class="model-status" role="status"></p>
+    </article>
+  </template>
 </dialog>

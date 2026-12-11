@@ -40,7 +40,10 @@ let renderTimer, rasterWorker, workerUrl, generation = 0, readyGeneration = -1;
 
 function setExportState() {
   const available = !!state.out && readyGeneration === generation && !state.cropMode;
-  $('btnExport').disabled = $('btnExportTop').disabled = $('btnMockup').disabled = !available;
+  $('previewActions').hidden = !state.source;
+  $('exportActions').hidden = state.cropMode;
+  $('cropActions').hidden = !state.cropMode;
+  $('btnExport').disabled = $('btnMoreExports').disabled = $('btnMockup').disabled = !available;
   $('btnDiagnostic').disabled = $('btnBmp').disabled = !available;
   $('btnPrepare').disabled = $('btnUpscale').disabled = !state.source || state.cropMode;
 }
@@ -364,13 +367,18 @@ function contentPx(){
   return {cw: W, ch: H, ox: 0, oy: 0, W, H};
 }
 
+function fitScale(stage, width, height){
+  const inset = Math.min(40, stage.clientWidth / 4, stage.clientHeight / 4);
+  return Math.min((stage.clientWidth - inset) / width, (stage.clientHeight - inset) / height, 1);
+}
+
 function applyZoom(){
   const st = $('stage');
   if (state.cropMode){
     const cv = $('cropCanvas');
     if (!cv.width) return;
     const s = params.zoom === 'fit'
-      ? Math.min((st.clientWidth-40)/cv.width, (st.clientHeight-40)/cv.height, 1)
+      ? fitScale(st, cv.width, cv.height)
       : parseFloat(params.zoom);
     curScale = s;
     cv.style.width  = Math.max(1, Math.round(cv.width*s))+'px';
@@ -382,7 +390,7 @@ function applyZoom(){
   if (!c) return;
   let s;
   if (params.zoom === 'fit')
-    s = Math.min((st.clientWidth-40)/c.cw, (st.clientHeight-40)/c.ch, 1);
+    s = fitScale(st, c.cw, c.ch);
   else s = parseFloat(params.zoom);
   curScale = s;
   const bwEl = $('boardWrap'), cv = $('previewCanvas');
@@ -790,14 +798,13 @@ function enterCropMode(){
   setExportState();
   $('boardWrap').style.display='none';
   $('dropMsg').style.display='none';
-  $('cropActions').style.display='flex';
   const im = state.original;
   const iw = im.naturalWidth||im.width, ih = im.naturalHeight||im.height;
   if (!state.crop) state.crop = {x:iw*0.1, y:ih*0.1, w:iw*0.8, h:ih*0.8};
   if ($('cropCircle').checked) constrainCircle();
   const cv = $('cropCanvas');
   const st = $('stage');
-  cropUI.scale = Math.min((st.clientWidth-60)/iw, (st.clientHeight-60)/ih, 1);
+  cropUI.scale = fitScale(st, iw, ih);
   cv.width  = Math.round(iw*cropUI.scale);
   cv.height = Math.round(ih*cropUI.scale);
   cv.style.width = cv.width+'px';
@@ -809,7 +816,7 @@ function enterCropMode(){
 function exitCropMode(){
   state.cropMode = false;
   $('cropCanvas').style.display='none';
-  $('cropActions').style.display='none';
+  setExportState();
   if (state.source){
     $('boardWrap').style.display='block';
     $('dropMsg').style.display='none';

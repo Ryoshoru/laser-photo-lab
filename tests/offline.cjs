@@ -407,8 +407,43 @@ async function aiChecks(page){
   await download(page,'#btnExport','slate-cutout.png');
 
   await openImage(page,fixture('astronaut-small-rgba.png'));
+  assert.equal(await page.locator('#btnUpscale').evaluate(el=>el.closest('.workflow-step').querySelector('h2').id),'prepareStep');
+  const targetBefore = await page.evaluate(()=>targetPx());
   await page.locator('#btnUpscale').click();
   assert.equal(await page.locator('#prepareTitle').innerText(),'Upscale image');
+  assert.equal(await page.locator('#aiScale input:checked').inputValue(),'2');
+  await page.locator('#aiModelChoices input[value=clark2]').check();
+  await page.locator('#aiRun').click();
+  await page.waitForFunction(()=>!prep.busy,{},{timeout:150000});
+  const native2x = await summary();
+  assert.deepEqual(native2x.map(x=>[x.model,x.width,x.height,x.error]),[
+    ['nomosuni2',322,258,undefined],['clark2',322,258,undefined],
+  ]);
+  assert.equal(await page.locator('#aiBeforeLabel').innerText(),'Original (resized)');
+  assert.equal(await page.locator('#aiAfterLabel').innerText(),'Upscaled 2×');
+  const compared = await page.evaluate(()=>[aiFrame.width,aiFrame.height,aiFrame.smoothOriginal]);
+  assert.deepEqual(compared,[322,258,true]);
+  await page.locator('#aiSplit').press('Home');
+  assert.equal(await page.locator('#aiSplit').inputValue(),'0');
+  await page.locator('#aiSplit').press('End');
+  assert.equal(await page.locator('#aiSplit').inputValue(),'100');
+  const bounds = await page.locator('#aiSplit').boundingBox();
+  await page.mouse.move(bounds.x + bounds.width * .95,bounds.y + bounds.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(bounds.x + bounds.width / 2,bounds.y + bounds.height / 2,{steps:5});
+  await page.mouse.up();
+  assert.ok(Math.abs(Number(await page.locator('#aiSplit').inputValue()) - 50) <= 1);
+  await page.screenshot({path:path.join(config.output,'compare-upscale-2x.png')});
+  await page.locator('#aiResults [data-model=clark2]').click();
+  await page.locator('#aiApply').click();
+  await waitRender(page);
+  assert.deepEqual(await page.evaluate(()=>targetPx()),targetBefore);
+  assert.equal(await page.evaluate(()=>state.aiProvenance[0].scale),2);
+  const twoX = await download(page,'#aiSaveCutout','upscaled-2x.png');
+  assert.deepEqual([twoX.readUInt32BE(16),twoX.readUInt32BE(20)],[322,258]);
+  await page.locator('#aiUndo').click();
+  await page.locator('#aiScale label').filter({hasText:'4×'}).click();
+  assert.equal(await page.locator('#aiScale input:checked').inputValue(),'4');
   await page.locator('#aiModelChoices input[value=realesr]').check();
   await page.locator('#aiRun').click();
   await page.waitForFunction(()=>!prep.busy,{},{timeout:150000});
@@ -450,7 +485,7 @@ async function aiChecks(page){
     name:'bad.onnx',mimeType:'application/octet-stream',buffer:Buffer.from('invalid'),
   });
   assert.match(await inspyrenet.locator('.model-status').innerText(),/exact single-file/);
-  console.log(JSON.stringify({removal,upscale,seam},null,2));
+  console.log(JSON.stringify({removal,native2x,upscale,seam},null,2));
 }
 
 (async () => {

@@ -11,16 +11,17 @@ new ResizeObserver(paintAiPreviews).observe(aiPreview);
 function frameGeometry(){
   if (!aiFrame) return null;
   const width = aiPreview.clientWidth, height = aiPreview.clientHeight;
-  const fit = Math.min(1, width / aiFrame.width, height / aiFrame.height);
+  const maxFit = aiFrame.smoothOriginal && aiFrame.result ? 4 : 1;
+  const fit = Math.min(maxFit, width / aiFrame.width, height / aiFrame.height);
   const zoom = Number(aiZoomControl.value) || fit;
   const imageWidth = aiFrame.width * zoom, imageHeight = aiFrame.height * zoom;
   return {width, height, imageWidth, imageHeight, fit,
     overflowX: Math.max(0, imageWidth - width), overflowY: Math.max(0, imageHeight - height)};
 }
 
-function setAiPreview(original, result = null, grid = null){
+function setAiPreview(original, result = null, grid = null, smoothOriginal = false){
   aiFrame = original && {
-    original, result, width:grid?.W || original.width, height:grid?.H || original.height,
+    original, result, width:grid?.W || original.width, height:grid?.H || original.height, smoothOriginal,
   };
   $('aiSplitControl').hidden = !result;
   $('aiAfterLabel').hidden = !result;
@@ -44,20 +45,22 @@ function paintAiPreviews(){
     const split = aiFrame.result ? width * Number(aiSplit.value) / 100 : width;
     const x = overflowX ? -overflowX * aiPan.x : (width - imageWidth) / 2;
     const y = overflowY ? -overflowY * aiPan.y : (height - imageHeight) / 2;
-    const draw = (source, left, right) => {
+    const draw = (source, left, right, smooth = false) => {
       if (right <= left) return;
       ctx.save();
       ctx.beginPath();
       ctx.rect(left, 0, right - left, height);
       ctx.clip();
-      ctx.imageSmoothingEnabled = imageWidth < source.width || imageHeight < source.height;
+      ctx.imageSmoothingEnabled = smooth || imageWidth < source.width || imageHeight < source.height;
       ctx.imageSmoothingQuality = 'high';
       ctx.drawImage(source, x, y, imageWidth, imageHeight);
       ctx.restore();
     };
-    draw(aiFrame.original, 0, split);
+    draw(aiFrame.original, 0, split, aiFrame.smoothOriginal);
     if (aiFrame.result) draw(aiFrame.result, split, width);
     aiPreview.classList.toggle('can-pan', Boolean(overflowX || overflowY));
+    $('aiZoomIn').disabled = aiZoomControl.selectedIndex === 0 && geometry.fit >= 4 ||
+      aiZoomControl.selectedIndex >= aiZoomControl.options.length - 1;
   });
 }
 
@@ -72,9 +75,12 @@ function syncAiZoom(){
 function stepAiZoom(step){
   const index = aiZoomControl.selectedIndex;
   const fit = frameGeometry()?.fit;
-  const larger = index === 0 && step > 0 && fit &&
-    [...aiZoomControl.options].findIndex(option => Number(option.value) > fit);
-  aiZoomControl.selectedIndex = larger > 0 ? larger : clamp(index + step, 0, aiZoomControl.options.length - 1);
+  if (index === 0 && step > 0 && fit) {
+    const larger = [...aiZoomControl.options].findIndex(option => Number(option.value) > fit);
+    if (larger > 0) aiZoomControl.selectedIndex = larger;
+  } else {
+    aiZoomControl.selectedIndex = clamp(index + step, 0, aiZoomControl.options.length - 1);
+  }
   syncAiZoom();
 }
 

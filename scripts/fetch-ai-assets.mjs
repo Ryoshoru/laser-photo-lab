@@ -49,6 +49,7 @@ try {
     ['MODNet-LICENSE', 'https://raw.githubusercontent.com/ZHKKKe/MODNet/master/LICENSE', 'c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4'],
     ['U-2-Net-LICENSE', openpixels + 'U-2-Net.txt', 'c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4'],
     ['Real-ESRGAN-LICENSE', openpixels + 'Real-ESRGAN.txt', '4a699ec4863d96a91fc265948a0c90033f7e8735d515524dcf3444736406e0c2'],
+    ['Clark-Swin2SR-LICENSE', 'https://huggingface.co/clark-labs/clark-swin2sr-lightweight-x2-1.58bit/raw/bb0d64ce875da82673319f2c79ff758418b5b019/LICENSE', 'd66ccc11682c7458b19b376e1335e8665cbe412ff71f554bfec25f1791cddfa0'],
   ]) {
     await fetchFile(url, file);
     await check({file, sha256});

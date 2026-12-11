@@ -9,6 +9,8 @@ const selectedByTask = new Map();
 const modelHelp = {
   modnet: 'Made for portraits. A good first choice for people, especially around hair and shoulders.',
   u2netp: 'A lightweight general-purpose option for objects, pets, and simple scenes.',
+  nomosuni2: 'A fast native 2× model for everyday photos, trained with JPEG and resampling degradations.',
+  clark2: 'A native 2× transformer tuned for small text and clean edges. Processing takes longer on CPU.',
   realesr50: 'A gentler upscale for photos where you want to retain the original texture.',
   realesr: 'Stronger noise reduction for compressed or noisy photos. Inspect fine textures before applying.',
   inspyrenet: 'A detailed general-purpose cutout model worth trying for fur and complex edges.',
@@ -37,26 +39,30 @@ function permittedModel(model){
   return !!entry && (!model.restricted || entry.authorized && (!$('aiCommercial').checked || entry.commercial));
 }
 
+function upscaleFactor(){
+  return Number($('aiScale').querySelector('input:checked').value);
+}
+
+function modelSelectionKey(){
+  return prep.task === 'upscale' ? `upscale:${upscaleFactor()}` : prep.task;
+}
+
 function selectableModels(task){
   const backend = $('aiBackend').value;
   return aiModels.filter(model => model.task === task && permittedModel(model) &&
+    (task !== 'upscale' || model.scale === upscaleFactor()) &&
     (backend !== 'wasm' || model.wasm) &&
     (backend === 'wasm' || prep.adapter !== null || backend === 'auto' && model.wasm) &&
     (backend !== 'webgpu' || prep.adapter?.fp16 !== false || !model.fp16));
 }
 
-function requestedScale(source){
-  if (!source) return 0;
-  const {W, H} = targetPx();
-  const [width, height] = params.rotation % 180 ? [source.height, source.width] : [source.width, source.height];
-  return Math.max(W / width, H / height);
-}
-
 function selectedModels(models){
   const task = prep.task;
-  const preferred = task === 'upscale' ? 'realesr50' : params.content === 'people' ? 'modnet' : 'u2netp';
+  const preferred = task === 'upscale'
+    ? (upscaleFactor() === 4 ? 'realesr50' : params.content === 'graphics' ? 'clark2' : 'nomosuni2')
+    : params.content === 'people' ? 'modnet' : 'u2netp';
   const fallback = models.find(model => model.id === preferred) || models[0];
-  const selection = selectedByTask.get(task) || new Set([fallback?.id]);
+  const selection = selectedByTask.get(modelSelectionKey()) || new Set([fallback?.id]);
   return models.filter(model => selection.has(model.id));
 }
 
@@ -158,7 +164,7 @@ function makeModelChoice(model){
 
 $('aiModelChoices').onchange = () => {
   const values = [...$('aiModelChoices').querySelectorAll('input:checked')].map(input => input.value);
-  selectedByTask.set(prep.task, new Set(values));
+  selectedByTask.set(modelSelectionKey(), new Set(values));
   refreshAi();
 };
 
@@ -179,22 +185,27 @@ function refreshAi(){
   }
   $('aiRun').disabled = !state.source || params.mode === 'legacy' || prep.busy || !selected.size;
   for (const id of ['aiBackend', 'aiDevice', 'aiSelfTest', 'aiBrowseModels']) $(id).disabled = prep.busy;
-  $('aiBrowseModels').hidden = prep.task !== 'remove';
-  const factor = prep.task === 'upscale' && requestedScale(prep.remove?.surface || state.source);
-  $('aiScaleNote').hidden = !factor;
-  $('aiScaleNote').textContent = factor
-    ? factor <= 1.15 ? 'The source is already close to the engraving size. Upscaling is optional.'
-      : `Enlargement at the current engraving size: ${factor.toFixed(2)}×` +
-        (factor > 4 ? ' · Fine details may change beyond 4×.' : '')
-    : '';
+  const upscaling = prep.task === 'upscale';
+  $('aiBrowseModels').hidden = upscaling;
+  $('aiScale').hidden = !upscaling;
+  $('aiScale').disabled = prep.busy;
+  const source = upscaling && (prep.remove?.surface || state.source);
+  $('aiScaleNote').hidden = !source;
+  if (source) {
+    const {width, height} = source, factor = upscaleFactor();
+    $('aiScaleNote').textContent = `${width} × ${height} → ${width * factor} × ${height * factor} px`;
+  }
   $('aiCancel').hidden = !prep.busy;
   $('aiApply').disabled = prep.busy || !prep.preview?.result || isAppliedCandidate(prep.preview);
   const applied = Boolean(prep.remove || prep.upscale);
   $('aiStageActions').hidden = !applied;
-  $('aiUndo').disabled = $('aiReset').disabled = $('aiSaveCutout').disabled = !applied || prep.busy;
+  $('aiUndo').disabled = $('aiReset').disabled = !applied || prep.busy;
+  $('aiSaveCutout').hidden = upscaling && !prep.upscale;
+  $('aiSaveCutout').disabled = !applied || prep.busy;
+  $('aiSaveCutout').textContent = upscaling ? 'Download upscaled PNG' : 'Download processed image';
   $('aiSummary').textContent = prep.remove ? 'Background removed' : '';
   $('aiSummary').hidden = !prep.remove;
-  $('upscaleSummary').textContent = prep.upscale ? 'Upscaling applied' : 'Optional for small photos';
+  $('upscaleSummary').textContent = prep.upscale ? `${prep.upscale.provenance.scale}× upscaling applied` : 'Optional for small photos';
 }
 
 function stopWorker(){
@@ -389,20 +400,21 @@ function updateReview(){
   if (!prep.input) return;
 
   const upscaling = prep.task === 'upscale';
-  const candidates = prep.results.filter(candidate => !candidate.error && permittedModel(candidate.model));
+  const candidates = prep.results.filter(candidate => !candidate.error && permittedModel(candidate.model) &&
+    (!upscaling || candidate.model.scale === upscaleFactor()));
   if (!candidates.includes(prep.preview)) prep.preview = candidates[0] || null;
   const candidate = prep.preview;
   const showMaterial = $('aiView').value === 'material';
   const showMask = !upscaling && $('aiView').value === 'mask';
-  const grid = showMaterial || (upscaling && candidate) ? targetPx() : null;
   const result = candidate && (candidate.surface || candidateSurface(candidate, showMask));
+  const grid = showMaterial ? targetPx() : upscaling && result ? {W:result.width, H:result.height} : null;
   $('aiReview').hidden = false;
   $('aiEdits').hidden = !candidate;
   $('aiView').querySelector('[value=mask]').disabled = upscaling;
   $('aiThresholdField').hidden = $('aiFeatherField').hidden = upscaling;
-  $('aiBeforeLabel').textContent = upscaling && grid ? 'Conventional resize' : 'Original';
-  $('aiAfterLabel').textContent = showMask ? 'Mask' : upscaling ? 'Upscaled' : 'Cutout';
-  setAiPreview(prep.input, result, grid);
+  $('aiBeforeLabel').textContent = upscaling && result ? 'Original (resized)' : 'Original';
+  $('aiAfterLabel').textContent = showMask ? 'Mask' : upscaling ? `Upscaled ${upscaleFactor()}×` : 'Cutout';
+  setAiPreview(prep.input, result, grid, upscaling && !showMaterial);
 
   const note = $('aiReviewNote');
   note.hidden = !showMaterial;
@@ -417,10 +429,9 @@ function updateReview(){
     const button = document.createElement('button');
     button.type = 'button';
     button.dataset.model = entry.model.id;
-    button.textContent = prep.task === 'remove' ? entry.model.label.split(' · ')[0] : entry.model.label.split(' · ')[1];
-    if (candidates.some(other => other !== entry && other.model.label.split(' · ')[0] === button.textContent)) {
-      button.textContent = entry.model.label;
-    }
+    const [name, variant] = entry.model.label.split(' · ');
+    const repeated = candidates.some(other => other !== entry && other.model.label.split(' · ')[0] === name);
+    button.textContent = repeated ? variant : name;
     button.setAttribute('aria-pressed', String(candidate === entry));
     if (entry.provider) button.title = `${entry.provider.toUpperCase()} · ${(entry.inferenceMs / 1000).toFixed(2)} s`;
     button.onclick = () => {
@@ -488,9 +499,13 @@ async function startPreparation(){
     aiStatus('The AI source limit is 12 MP. Crop the image or open a smaller copy.');
     return;
   }
-  if (task === 'upscale' && source.width * source.height * 16 > 16_000_000) {
-    aiStatus('4× would exceed 16 MP. Crop the source or use conventional resize.');
-    return;
+  if (task === 'upscale') {
+    const scale = upscaleFactor();
+    const width = source.width * scale, height = source.height * scale;
+    if (width * height > 16_000_000 || Math.max(width, height) > 12000) {
+      aiStatus(`${scale}× would exceed 16 MP or 12,000 px per side. Crop the source or choose a smaller enlargement.`);
+      return;
+    }
   }
   const token = ++prep.run;
   modelDownload = new AbortController();
@@ -713,13 +728,28 @@ $('aiReset').onclick = () => {
   prepareInput();
   aiStatus('Restored the original image.');
 };
-$('aiSaveCutout').onclick = () => state.prepared?.toBlob(blob => downloadBlob(blob, 'prepared-image.png'), 'image/png');
+$('aiSaveCutout').onclick = () => {
+  const upscaled = prep.task === 'upscale' && prep.upscale;
+  const surface = upscaled ? upscaled.surface : state.prepared;
+  const filename = upscaled ? `upscaled-${upscaled.provenance.scale}x.png` : 'prepared-image.png';
+  surface?.toBlob(blob => downloadBlob(blob, filename), 'image/png');
+};
+$('aiScale').onchange = () => {
+  $('aiView').value = 'cutout';
+  aiStatus('');
+  refreshAi();
+  updateReview();
+};
 for (const id of ['aiView', 'aiThreshold', 'aiFeather']) $(id).onchange = updateReview;
 $('aiClose').onclick = () => $('prepareDialog').close();
 function openPreparation(task){
   if (!state.source) return;
   if (!prep.busy && task !== prep.task) {
     prep.task = task;
+    if (task === 'upscale' && prep.upscale) {
+      const radio = $('aiScale').querySelector(`input[value="${prep.upscale.provenance.scale}"]`);
+      if (radio) radio.checked = true;
+    }
     clearComparison();
     $('aiView').value = 'cutout';
     aiZoomControl.value = 'fit';

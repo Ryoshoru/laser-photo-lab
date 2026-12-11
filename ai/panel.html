@@ -5,8 +5,15 @@
   </div>
   <div class="ai-workspace">
     <section class="ai-models" aria-labelledby="aiModelHeading">
-      <h3 id="aiModelHeading">Models to run</h3>
+      <fieldset id="aiScale" hidden>
+        <legend>Enlargement</legend>
+        <div class="ai-scale-options">
+          <label><input class="sr-only" type="radio" name="ai-scale" value="2" checked><span>2×</span></label>
+          <label><input class="sr-only" type="radio" name="ai-scale" value="4"><span>4×</span></label>
+        </div>
+      </fieldset>
       <p class="hint" id="aiScaleNote" hidden></p>
+      <h3 id="aiModelHeading">Models to run</h3>
       <div id="aiModelChoices" role="group" aria-labelledby="aiModelHeading"></div>
       <div class="ai-commands">
         <button id="aiRun" class="primary">Run selected</button>
@@ -37,7 +44,8 @@
         <span id="aiAfterLabel" class="ai-after-label" hidden>Result</span>
         <div id="aiSplitControl" hidden>
           <input type="range" id="aiSplit" min="0" max="100" step="1" value="50" aria-label="Before and after split">
-          <span class="ai-split-line" aria-hidden="true"><span>‹ ›</span></span>
+          <span class="ai-split-line" aria-hidden="true"></span>
+          <span class="ai-split-handle" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m9 7-5 5 5 5m6-10 5 5-5 5"/></svg></span>
         </div>
       </div>
       <p id="aiReviewNote" class="hint" role="status" hidden></p>

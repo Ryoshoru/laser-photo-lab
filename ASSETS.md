@@ -11,6 +11,11 @@ is rotated and tone-adjusted. Additional wood profiles share the base wood proce
 and use preview tints. All material response and spot settings are provisional.
 AI edition software and weights carry their own notices and terms, reproduced below.
 
+## Native 2× model credits
+
+- **NomosUni SPAN** uses `2xNomosUni_span_multijpg` by Philip Hofmann (Helaman), licensed CC BY 4.0. The ONNX conversion by kortique is included as published. [Original model](https://openmodeldb.info/models/2x-NomosUni-span-multijpg) · [ONNX conversion](https://huggingface.co/kortique/photoview-ai-models) · [License](https://creativecommons.org/licenses/by/4.0/)
+- **Clark Swin2SR Lightweight x2 Ternary** uses Clark Labs’ release under Apache 2.0. It is based on the Swin2SR architecture by Conde et al. and the `caidas/swin2SR-lightweight-x2-64` weights. The model file is included as published. [Model and license](https://huggingface.co/clark-labs/clark-swin2sr-lightweight-x2-1.58bit)
+
 ## Test evidence
 
 The Eileen Collins sample is a NASA public-domain photo as distributed by scikit-image 0.24.0.

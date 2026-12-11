@@ -45,6 +45,12 @@
         </button>
         <p class="hint" id="aiSummary" hidden></p>
       </div>
+      <div id="upscaleControls" hidden>
+        <button id="btnUpscale" class="step-action" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 4h7v7m0-7-8 8m-2-2H4v10h10v-6"/></svg> Upscale image
+        </button>
+        <p class="hint" id="upscaleSummary">Optional for small photos</p>
+      </div>
     </section>
 
     <section class="workflow-step" aria-labelledby="engravingStep">
@@ -120,10 +126,6 @@
 
     <section class="workflow-step" aria-labelledby="reviewStep">
       <h2 id="reviewStep"><span>3</span> Review &amp; export</h2>
-      <div id="upscaleControls" hidden>
-        <button id="btnUpscale" class="step-action" disabled>Upscale image</button>
-        <p class="hint" id="upscaleSummary">Optional for small photos</p>
-      </div>
       <p id="pxInfo" class="hint"></p>
     </section>
 

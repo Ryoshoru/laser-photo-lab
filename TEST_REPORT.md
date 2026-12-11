@@ -78,9 +78,23 @@ Timings in Chromium are approximate measured inference times from the tested CPU
 | BRIA RMBG 2.0 FP16 | Experimental authorized import adapter | Official gated artifact size recorded. Publisher SHA-256 is hidden from the unauthenticated listing. Authorized weights, native parity, actual inference and GPU compatibility pending. |
 | BiRefNet Lite FP32 | Experimental optional import | Published artifact checksum recorded. Execution, memory and quality pending. |
 
-The browser exercised sequential comparisons, selection before commit, mask inspection, material-card rendering, revert, interrupted work, bad ONNX rejection and the restricted-import acknowledgement. The SR tiled-versus-whole-image check on one odd-sized RGBA fixture yielded identical alpha and zero RGB byte difference in the measured seam band. That check covers the chosen 128 px tiles with 32 px context on this image. The 4× results restored visible edge definition but altered fine details on the highly reduced portrait. The 2× native-model option and broader SR quality tests remain pending.
+The browser exercised sequential comparisons, selection before commit, mask inspection, material-card rendering, revert, interrupted work, bad ONNX rejection and the restricted-import acknowledgement. The 4× SR tiled-versus-whole-image check on one odd-sized RGBA fixture yielded identical alpha and zero RGB byte difference in the measured seam band. That check covers the chosen 128 px tiles with 32 px context on this image. The 4× results restored visible edge definition but altered fine details on the highly reduced portrait. Broader super-resolution quality tests remain pending.
 
 The permitted import UX was exercised with InSPyReNet and BEN3. No-model offline core, model-less startup, missing adapter and model job cancellation were exercised. Tests for long comparison memory growth, forced GPU failures, heavy FP16 graphs, and labeled-mask IoU remain open. Imported files are session-only. The hosted editor uses a best-effort browser cache for the pinned InSPyReNet weights. The original source image stays intact.
+
+## Native 2× model evaluation
+
+11 December 2026
+
+| Candidate | Finding |
+| --- | --- |
+| NomosUni SPAN | Included as the 2× photo default. Its 1.66 MB ONNX export accepts dynamic image dimensions. The model was trained with JPEG and resampling degradation. [Model](https://openmodeldb.info/models/2x-NomosUni-span-multijpg) · [ONNX conversion](https://huggingface.co/kortique/photoview-ai-models) |
+| Clark Swin2SR | The August 2026 checkpoint is included for text, graphics, and sharp edges. Its standard ONNX export has fixed 64 × 64 input tiles, which the editor pads with reflected image samples. [Model](https://huggingface.co/clark-labs/clark-swin2sr-lightweight-x2-1.58bit) |
+| RealPLKSR | The conservative native 2× weights are a candidate for a future portrait comparison. The available darktable ONNX export expects 512 × 512 input tiles. [Model](https://huggingface.co/darktable-org/upscale-realplksr-onnx) |
+| Kandinsky ImageSR 2.0 | A recent native 2× and 4× desktop research option with a multi-gigabyte Diffusers pipeline. [Model](https://huggingface.co/kandinskylab/Kandinsky-ImageSR-2.0) |
+| ODTSR | CVPR 2026 research with controllable fidelity. The published inference setup calls for at least 40 GB of GPU memory. [Project](https://github.com/RedMediaTech/ODTSR) |
+
+Both bundled 2× models ran in offline Chromium on WASM. They produced 322 × 258 from a 161 × 129 RGBA source, compared with a conventional resize on that same grid, and left the selected engraving raster size intact after applying. Total inference jobs took about 2.7 s for NomosUni and 14.2 s for Clark on that fixture, including model initialization. The Clark result exported as an RGBA PNG. These checks cover operation on the open test fixture. Portrait ranking and timings on the target GPU need the corresponding inputs and hardware.
 
 ## Next validation
 

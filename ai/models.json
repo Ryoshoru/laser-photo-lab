@@ -20,7 +20,8 @@
     "ORT-NOTICES",
     "MODNet-LICENSE",
     "U-2-Net-LICENSE",
-    "Real-ESRGAN-LICENSE"
+    "Real-ESRGAN-LICENSE",
+    "Clark-Swin2SR-LICENSE"
   ],
   "models": [
     {
@@ -56,6 +57,42 @@
       "output": "1959",
       "side": 320,
       "activation": "minmax"
+    },
+    {
+      "id": "nomosuni2",
+      "label": "NomosUni SPAN \u00b7 photos",
+      "task": "upscale",
+      "source": "https://huggingface.co/kortique/photoview-ai-models",
+      "revision": "db2b050bcecf5c9b9398b92dd4fba38f573c9ae6",
+      "remoteFile": "permissive/nomosuni_span_x2.onnx",
+      "file": "nomosuni-span-x2.onnx",
+      "size": 1656604,
+      "sha256": "c62d8a06c1c80101f51e5dcbe103b1bd5cbdcf312dac330ebabbaa6d45202fce",
+      "license": "CC-BY-4.0",
+      "bundled": true,
+      "wasm": true,
+      "input": "image",
+      "output": "output_image",
+      "scale": 2
+    },
+    {
+      "id": "clark2",
+      "label": "Clark Swin2SR \u00b7 text and edges",
+      "task": "upscale",
+      "source": "https://huggingface.co/clark-labs/clark-swin2sr-lightweight-x2-1.58bit",
+      "revision": "bb0d64ce875da82673319f2c79ff758418b5b019",
+      "remoteFile": "onnx/model.onnx",
+      "file": "clark-swin2sr-x2.onnx",
+      "size": 7599489,
+      "sha256": "6de130a2e0a9d6a05c072034e626ad070bb694df861d514987165a420474d69b",
+      "license": "Apache-2.0",
+      "bundled": true,
+      "wasm": true,
+      "input": "pixel_values",
+      "output": "reconstruction",
+      "scale": 2,
+      "tileSide": 64,
+      "tileContext": 8
     },
     {
       "id": "realesr50",

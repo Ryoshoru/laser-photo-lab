@@ -118,6 +118,24 @@ async function segment(ort, session, model, surface){
   return {pixels: mask, width: aligned.width, height: aligned.height};
 }
 
+function reflectedIndex(index, size){
+  const period = 2 * size;
+  const offset = ((index % period) + period) % period;
+  return offset < size ? offset : period - 1 - offset;
+}
+
+function reflectedTile(pixels, width, height, x0, y0, side){
+  const tile = new Uint8ClampedArray(side * side * 4);
+  for (let y = 0, to = 0; y < side; y++) {
+    const row = reflectedIndex(y0 + y, height) * width;
+    for (let x = 0; x < side; x++, to += 4) {
+      const from = (row + reflectedIndex(x0 + x, width)) * 4;
+      tile.set(pixels.subarray(from, from + 4), to);
+    }
+  }
+  return tile;
+}
+
 async function upscale(ort, session, model, surface, tileSize){
   const scale = model.scale;
   const W = surface.width * scale, H = surface.height * scale;
@@ -130,17 +148,21 @@ async function upscale(ort, session, model, surface, tileSize){
   alphaCtx.imageSmoothingQuality = 'high';
   alphaCtx.drawImage(surface, 0, 0, W, H);
   const {data: result} = alphaCtx.getImageData(0, 0, W, H);
-  const tile = tileSize || 128;
-  const pad = 32;
+  const side = model.tileSide;
+  const pad = side ? model.tileContext : 32;
+  const tile = side ? side - 2 * pad : tileSize || 128;
+  const sourcePixels = side && source.getImageData(0, 0, surface.width, surface.height).data;
   const total = Math.ceil(surface.width / tile) * Math.ceil(surface.height / tile);
   let done = 0;
   for (let y = 0; y < surface.height; y += tile) {
     for (let x = 0; x < surface.width; x += tile) {
-      const x0 = Math.max(0, x - pad), y0 = Math.max(0, y - pad);
+      const x0 = side ? x - pad : Math.max(0, x - pad);
+      const y0 = side ? y - pad : Math.max(0, y - pad);
       const x1 = Math.min(surface.width, x + tile), y1 = Math.min(surface.height, y + tile);
-      const width = Math.min(surface.width, x1 + pad) - x0;
-      const height = Math.min(surface.height, y1 + pad) - y0;
-      const {data: rgba} = source.getImageData(x0, y0, width, height);
+      const width = side || Math.min(surface.width, x1 + pad) - x0;
+      const height = side || Math.min(surface.height, y1 + pad) - y0;
+      const rgba = side ? reflectedTile(sourcePixels, surface.width, surface.height, x0, y0, side)
+        : source.getImageData(x0, y0, width, height).data;
       const input = toTensor(ort, rgba, width, height, [0, 0, 0], [1, 1, 1]);
       const {data, shape} = await infer(ort, session, model, input);
       const outW = width * scale, outH = height * scale;

@@ -11,16 +11,16 @@ Laser Photo Lab is a material-first photo preparation app for laser engraving. I
 | Photo preparation | Material presets with editable tone, detail, dither, and polarity defaults. Image profiles adjust these defaults for people, landscapes, animals, or graphics. |
 | Engraving setup | A guided three-step workflow with expandable adjustment groups, reusable machine profiles, a 201 DPI CO₂ reference, and a density test strip for building material response curves. |
 | Preview and export | Original, grayscale, dot, and material views with side-by-side comparison. Engraving PNG, 1-bit BMP, and JPG mockups share the same engraving mask. You can adjust the mockup appearance independently. |
-| Optional AI edition | Background removal and 4× upscaling run locally. Compare selected model results in a single before-and-after view with zoom and contrast backgrounds, undo each stage, and import optional ONNX models. |
+| Optional AI edition | Background removal and native 2× and 4× upscaling run locally. Compare selected model results in a single before-and-after view with zoom and contrast backgrounds, undo each stage, and import optional ONNX models. |
 | Validation | Offline browser tests and comparison against measured CO₂ V2 exports. The legacy slate recipe reproduced the upstream test fixture pixel for pixel at 201 DPI. |
 
 The fork retains the upstream dither algorithms, cropping, and board placement. See the [test report](TEST_REPORT.md) for model compatibility, digital benchmark results, and pending machine validation.
 
 ## Quick start
 
-1. **Prepare the photo.** Open, drop, or paste a photo. Crop and orient it, then use **Remove background** in the AI edition if you want a cutout.
+1. **Prepare the photo.** Open, drop, or paste a photo. Crop and orient it. In the AI edition, **Remove background** and **Upscale image** are available in that order.
 2. **Set up the engraving.** Choose the material and image profile to load their processing defaults. Enter the finished dimensions and select your machine profile.
-3. **Review and export.** Inspect the material preview or switch to **Dots** to see the engraving mask. In the AI edition, use **Upscale image** here if the source is small for your chosen dimensions. Use the floating **Engraving PNG** button below the preview and check the file’s size and polarity in LightBurn before enabling **Pass-Through**. [LightBurn Image Mode reference](https://docs.lightburnsoftware.com/latest/Reference/CutSettingsEditor/ImageMode/#pass-through)
+3. **Review and export.** Inspect the material preview or switch to **Dots** to see the engraving mask. Use the floating **Engraving PNG** button below the preview and check the file’s size and polarity in LightBurn before enabling **Pass-Through**. [LightBurn Image Mode reference](https://docs.lightburnsoftware.com/latest/Reference/CutSettingsEditor/ImageMode/#pass-through)
 
 **More** in the floating bar offers material mockups and 1-bit BMP. **Fit** recenters the preview. Turn on **Advanced** in the header to reveal resolution, tone, sharpening, dithering, calibration, text, and workpiece controls. Use **UI Scale** in the header to change the size of the controls without changing the engraving dimensions.
 
@@ -59,11 +59,13 @@ The **Density test strip** exports nine known mark-density patches at the curren
 
 ## AI edition
 
-Open `laser-photo-lab-ai.html` and choose **Remove background** under **Prepare the photo**. Check the models you want to try and choose **Run selected**. Hover over a model or select its info button to see what it is suited to. Choose a result below the preview and drag the divider to compare it with the original. Zoom and pan to inspect the edges, and switch between checkerboard, white, and black backgrounds. Choose **Use this result** to apply a candidate to the engraving. The same review controls are available for **Upscale image** under **Review & export**.
+Open `laser-photo-lab-ai.html` and choose **Remove background** under **Prepare the photo**. Check the models you want to try and choose **Run selected**. Hover over a model or select its info button to see what it is suited to. Choose a result below the preview and drag the divider to compare it with the original. Zoom and pan to inspect the edges, and switch between checkerboard, white, and black backgrounds. Choose **Use this result** to apply a candidate to the engraving. The same review slider, zoom, and backgrounds are available for **Upscale image**, directly below **Remove background**.
 
 With **Advanced** on, **Compute and diagnostics** contains the device and compute settings. **Refine preview** contains the alpha mask, material simulation, and matte adjustments. **Undo last stage** or **Restore original** lets you roll back without replacing your original. You can export the prepared image as an RGBA PNG.
 
-The included MODNet and U²-Net-p models serve portrait and general removal. The two Real-ESRGAN General variants provide 4× neural enlargement with different noise treatment. The editor shows the requested enlargement against the current physical output and flags that upscaling is optional when the source is already close to the target. For modest enlargement the included native 4× result is reduced to the final target. Above 4×, the app continues with a clearly displayed scale notice. The standard raster export always uses your chosen size and DPI.
+The included MODNet and U²-Net-p models serve portrait and general removal. For upscaling, choose **2×** or **4×**, select the models to compare, and run them. The 2× models are **NomosUni SPAN** for photos and **Clark Swin2SR** for text and edges. The 4× options are the two Real-ESRGAN General variants with different amounts of denoising.
+
+The left side of the upscale slider shows a conventional resize of the original on the model’s native output grid. The right side shows the selected AI output on that same grid. Use **Use this result**, then **Download upscaled PNG** to save an image at the model’s native resolution with its alpha channel. Engraving exports still use your selected size and DPI.
 
 The preferred order is removal followed by upscale. Reapplying removal invalidates the later upscale. AI preparations respect the active crop and retain source opacity. Changing material or DPI rerenders engraving and reuses the already applied AI result. Opening a new image or applying a crop clears the current AI stages. AI is disabled in the legacy slate workflow.
 

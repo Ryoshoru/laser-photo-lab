@@ -206,7 +206,7 @@ async function coreChecks(page){
 async function presetChecks(page){
   await page.evaluate(() => {
     const earlier = {...recipeSnapshot(), material:'slate', content:'people', mode:'preset',
-      ...processingDefaults('slate','people',true), rotation:0};
+      ...processingDefaults('slate','people',true), wmm:180, hmm:186.9, dpi:201, rotation:0};
     localStorage.removeItem(SETTINGS_KEY);
     localStorage.setItem(PREVIOUS_SETTINGS_KEY, JSON.stringify(earlier));
   });

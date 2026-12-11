@@ -2,6 +2,8 @@
 
 Prepare photos for laser engraving in your browser. Choose a material, set the finished size and resolution, preview the engraving, and export a ready-to-import bitmap. Image processing and AI inference run on your device.
 
+![Laser Photo Lab AI editor comparing a color portrait with a simulated black slate engraving](docs/images/editor-preview.webp)
+
 | Edition | Open online | Download for offline use |
 | --- | --- | --- |
 | **AI** · background removal, 2× and 4× upscaling, and all engraving tools | [Open AI editor](https://ryoshoru.github.io/laser-photo-lab/ai/) | [laser-photo-lab-ai.html](https://github.com/Ryoshoru/laser-photo-lab/releases/latest/download/laser-photo-lab-ai.html) |

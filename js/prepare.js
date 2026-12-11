@@ -106,7 +106,7 @@ function makeModelChoice(model){
     function openTip(){
       clearTimeout(timer);
       timer = setTimeout(() => {
-        if (row.isConnected && !tip.matches(':popover-open')) tip.showPopover();
+        if (row.closest('dialog')?.open && !tip.matches(':popover-open')) tip.showPopover();
       }, 180);
     }
     function closeTip(){
@@ -115,7 +115,7 @@ function makeModelChoice(model){
         if (!row.matches(':hover') && !tip.matches(':hover') && document.activeElement !== info) tip.hidePopover();
       }, 160);
     }
-    row.onpointerenter = event => { if (event.pointerType === 'mouse') openTip(); };
+    row.onpointerenter = event => { if (event.pointerType !== 'touch') openTip(); };
     row.onpointerleave = closeTip;
     info.onfocus = () => { if (info.matches(':focus-visible')) openTip(); };
     info.onblur = closeTip;

@@ -262,7 +262,7 @@ function applyTexts(burn, mask, W, H, updateHitTargets = true){
 
 /* ---------------- preview drawing ---------------- */
 function drawPreview(){
-  if (!state.out) return;
+  if (!state.out || state.cropMode) return;
   const {burn, mask, W, H} = state.out;
   const cv = $('previewCanvas');
   cv.width=W; cv.height=H;
@@ -301,9 +301,9 @@ function drawPreview(){
     }
     x.putImageData(layer,0,0);
   }
-  updateBoard();
   $('dropMsg').style.display='none';
   $('boardWrap').style.display='block';
+  updateBoard();
 }
 
 function hexToRgb(h){
@@ -354,7 +354,9 @@ function makeBurnLayer(engrave, output = state.out){
   return cvs;
 }
 
-let curScale = 1;
+const stageEl = $('stage');
+const stageSurface = $('stageSurface');
+let curScale = 1, stageFrame = null;
 function mm2px(mm){ return mm/25.4*params.dpi; }
 
 /* content = what fills the stage: the board (if shown) or just the image */
@@ -371,34 +373,48 @@ function contentPx(){
 }
 
 function fitScale(stage, width, height){
-  const inset = Math.min(40, stage.clientWidth / 4, stage.clientHeight / 4);
-  return Math.min((stage.clientWidth - inset) / width, (stage.clientHeight - inset) / height, 1);
+  const inset = Math.min(40, stage.offsetWidth / 4, stage.offsetHeight / 4);
+  return Math.min((stage.offsetWidth - inset) / width, (stage.offsetHeight - inset) / height, 1);
+}
+
+function layoutStageContent(content, width, height, scale){
+  const previous = stageFrame?.content === content ? stageFrame : null;
+  const ratio = curScale ? scale / curScale : 1;
+  const shiftX = previous ? (stageEl.scrollLeft - previous.x) * ratio : 0;
+  const shiftY = previous ? (stageEl.scrollTop - previous.y) * ratio : 0;
+  const displayW = Math.max(1, Math.round(width * scale));
+  const displayH = Math.max(1, Math.round(height * scale));
+  content.style.width = displayW + 'px';
+  content.style.height = displayH + 'px';
+  stageEl.classList.toggle('preview-overflow', displayW > stageEl.offsetWidth || displayH > stageEl.offsetHeight);
+  const {clientWidth, clientHeight} = stageEl;
+  // Give the scrollable surface room on both sides, even when the image fits.
+  stageSurface.style.width = Math.max(displayW, clientWidth) + clientWidth + 'px';
+  stageSurface.style.height = Math.max(displayH, clientHeight) + clientHeight + 'px';
+  const x = content.offsetLeft + (displayW - clientWidth) / 2;
+  const y = content.offsetTop + (displayH - clientHeight) / 2;
+  stageEl.scrollLeft = x + shiftX;
+  stageEl.scrollTop = y + shiftY;
+  stageFrame = {content, x, y};
+  curScale = scale;
 }
 
 function applyZoom(){
-  const st = $('stage');
   if (state.cropMode){
     const cv = $('cropCanvas');
     if (!cv.width) return;
     const s = params.zoom === 'fit'
-      ? fitScale(st, cv.width, cv.height)
+      ? fitScale(stageEl, cv.width, cv.height)
       : parseFloat(params.zoom);
-    curScale = s;
-    cv.style.width  = Math.max(1, Math.round(cv.width*s))+'px';
-    cv.style.height = Math.max(1, Math.round(cv.height*s))+'px';
+    layoutStageContent(cv, cv.width, cv.height, s);
     updateMinimap();
     return;
   }
   const c = contentPx();
   if (!c) return;
-  let s;
-  if (params.zoom === 'fit')
-    s = fitScale(st, c.cw, c.ch);
-  else s = parseFloat(params.zoom);
-  curScale = s;
+  const s = params.zoom === 'fit' ? fitScale(stageEl, c.cw, c.ch) : parseFloat(params.zoom);
   const bwEl = $('boardWrap'), cv = $('previewCanvas');
-  bwEl.style.width  = Math.max(1, Math.round(c.cw*s))+'px';
-  bwEl.style.height = Math.max(1, Math.round(c.ch*s))+'px';
+  layoutStageContent(bwEl, c.cw, c.ch, s);
   cv.style.width  = Math.max(1, Math.round(c.W*s))+'px';
   cv.style.height = Math.max(1, Math.round(c.H*s))+'px';
   cv.style.left = Math.round(c.ox*s)+'px';
@@ -424,10 +440,15 @@ function setZoom(v){
     sel.value = str;
   }
   applyZoom();
+  if (v === 'fit' && stageFrame) {
+    const {x, y} = stageFrame;
+    stageEl.scrollLeft = x;
+    stageEl.scrollTop = y;
+    updateMinimap();
+  }
 }
 
 /* scroll-wheel zoom, centred on the cursor */
-const stageEl = $('stage');
 stageEl.addEventListener('wheel', e => {
   if (state.cropMode || !state.out) return;
   e.preventDefault();
@@ -449,20 +470,24 @@ let pan = null;
 stageEl.addEventListener('mousedown', e => { if (e.button === 1) e.preventDefault(); });
 stageEl.addEventListener('auxclick',  e => { if (e.button === 1) e.preventDefault(); });
 stageEl.addEventListener('pointerdown', e => {
-  if (e.button !== 1) return;
+  if (e.button !== 1 || !stageFrame || pan) return;
   e.preventDefault();
-  pan = {x:e.clientX, y:e.clientY, sl:stageEl.scrollLeft, st:stageEl.scrollTop};
+  pan = {id:e.pointerId, x:e.clientX, y:e.clientY, sl:stageEl.scrollLeft, st:stageEl.scrollTop};
   stageEl.setPointerCapture(e.pointerId);
-  stageEl.style.cursor = 'grabbing';
+  stageEl.classList.add('panning');
 });
 stageEl.addEventListener('pointermove', e => {
-  if (!pan) return;
+  if (pan?.id !== e.pointerId) return;
   stageEl.scrollLeft = pan.sl - (e.clientX - pan.x);
   stageEl.scrollTop  = pan.st - (e.clientY - pan.y);
 });
-stageEl.addEventListener('pointerup', () => {
-  if (pan){ pan = null; stageEl.style.cursor = ''; }
-});
+for (const event of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+  stageEl.addEventListener(event, e => {
+    if (pan?.id !== e.pointerId) return;
+    pan = null;
+    stageEl.classList.remove('panning');
+  });
+}
 stageEl.addEventListener('scroll', () => updateMinimap());
 
 /* ---------------- minimap ---------------- */
@@ -735,6 +760,7 @@ function setSourceFromOriginal(circle){
   }
   state.source = c;
   state.prepared = null;
+  stageFrame = null;
   state.appliedCrop = state.crop && {...state.crop};
   state.circle = !!circle;
   document.dispatchEvent(new Event('lab-source-change'));
@@ -838,9 +864,8 @@ function enterCropMode(){
   cropUI.scale = fitScale(st, iw, ih);
   cv.width  = Math.round(iw*cropUI.scale);
   cv.height = Math.round(ih*cropUI.scale);
-  cv.style.width = cv.width+'px';
-  cv.style.height = cv.height+'px';
   cv.style.display='block';
+  layoutStageContent(cv, cv.width, cv.height, 1);
   drawCrop();
 }
 
@@ -904,6 +929,7 @@ function cropHandles(){
 }
 
 $('cropCanvas').addEventListener('pointerdown', e => {
+  if (e.button !== 0) return;
   const cv=$('cropCanvas'), r=cv.getBoundingClientRect();
   const px=e.clientX-r.left, py=e.clientY-r.top;
   const hs = cropHandles();

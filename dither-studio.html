@@ -271,14 +271,16 @@
     <div id="warn" role="status"></div>
     <div class="preview-space">
       <div id="stage">
-        <div id="dropMsg"><svg viewBox="0 0 56 56" width="56" height="56" aria-hidden="true"><rect x="7" y="12" width="42" height="32" rx="5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="21" cy="23" r="3" fill="currentColor"/><path d="m8 38 12-9 7 6 8-11 13 14" stroke="currentColor" stroke-width="2" fill="none" stroke-linejoin="round"/></svg><b>Drop a photo here</b><span>Open a file or paste from your clipboard</span></div>
-        <div id="boardWrap" style="display:none">
-          <canvas id="boardBg"></canvas>
-          <canvas id="previewCanvas"></canvas>
+        <div id="stageSurface">
+          <div id="dropMsg"><svg viewBox="0 0 56 56" width="56" height="56" aria-hidden="true"><rect x="7" y="12" width="42" height="32" rx="5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="21" cy="23" r="3" fill="currentColor"/><path d="m8 38 12-9 7 6 8-11 13 14" stroke="currentColor" stroke-width="2" fill="none" stroke-linejoin="round"/></svg><b>Drop a photo here</b><span>Open a file or paste from your clipboard</span></div>
+          <div id="boardWrap" style="display:none">
+            <canvas id="boardBg"></canvas>
+            <canvas id="previewCanvas"></canvas>
+          </div>
+          <canvas id="cropCanvas" style="display:none"></canvas>
         </div>
-        <canvas id="cropCanvas" style="display:none"></canvas>
-        <span id="busy" role="status">Rendering…</span>
       </div>
+      <span id="busy" role="status">Rendering…</span>
       <div id="previewActions" hidden>
         <div id="exportActions" class="action-pill" role="group" aria-label="Preview and export">
           <button id="btnFit" class="pill-quiet" type="button" aria-label="Fit preview" title="Fit preview">

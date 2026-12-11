@@ -123,10 +123,13 @@
   #toolbar .spacer{flex:1;}
   #info{color:var(--dim);font-size:.77rem;}
   #stage{
-    flex:1; overflow:auto; position:relative;
-
+    flex:1; overflow:hidden; overflow-anchor:none; position:relative;
     display:flex;
   }
+  #stage.preview-overflow{overflow:auto}
+  #stageSurface{display:flex;flex:none;position:relative;min-width:100%;min-height:100%}
+  #stage.panning{cursor:grabbing}
+  #stage.panning canvas{cursor:inherit!important}
   #boardWrap, #cropCanvas, #dropMsg{margin:auto;}
   #minimap{
     position:absolute; right:16px; bottom:6rem; z-index:5;
@@ -162,7 +165,7 @@
   #dropMsg span{font-size:.84rem}
   #dropMsg b{color:var(--text);font-size:1.35rem;font-weight:650;letter-spacing:-.025em}
   #busy{
-    position:absolute; top:10px; right:14px; color:var(--accent2);
+    position:absolute; top:10px; right:14px; color:var(--accent2); pointer-events:none;
     font-size:12px; display:none;
   }
   #warn{color:#ffad9f;font-size:.81rem;display:none;padding:.35rem .65rem;}
@@ -222,7 +225,7 @@
 #views button[aria-pressed=true]{background:var(--selection);border-color:var(--line);color:var(--accent)}
 #compareDivider{width:5rem;margin:0 .25rem}
 .preview-space{
-  flex:1;min-height:0;display:flex;flex-direction:column;
+  flex:1;min-height:0;display:flex;flex-direction:column;position:relative;
   background:radial-gradient(circle,#343b45 1px,transparent 1px) 0 0/19px 19px,#171a1f;
 }
 #stage{min-height:0}

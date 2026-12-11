@@ -46,6 +46,55 @@ function stats(page){
   }));
 }
 
+async function previewPanChecks(page){
+  const stage = page.locator('#stage');
+  const board = page.locator('#boardWrap');
+  const bounds = await stage.boundingBox();
+  const blank = {x:bounds.x + 8, y:bounds.y + 8};
+  const drag = async (x,y,dx,dy) => {
+    await page.mouse.move(x,y);
+    await page.mouse.down({button:'middle'});
+    await page.mouse.move(x+dx,y+dy,{steps:5});
+    await page.mouse.up({button:'middle'});
+  };
+  const offset = async (element, before) => {
+    const after = await element.boundingBox();
+    return [after.x-before.x, after.y-before.y];
+  };
+
+  const centered = await board.boundingBox();
+  assert.equal(await page.evaluate(({x,y})=>document.elementFromPoint(x,y).id,blank),'stageSurface');
+  await drag(blank.x,blank.y,45,34);
+  assert.deepEqual(await offset(board,centered),[45,34]);
+  await page.locator('#btnFit').click();
+  assert.deepEqual(await board.boundingBox(),centered);
+
+  await page.selectOption('#zoom','0.25');
+  const quarter = await board.boundingBox();
+  await drag(quarter.x+20,quarter.y+20,-56,30);
+  assert.deepEqual(await offset(board,quarter),[-56,30]);
+
+  await page.selectOption('#zoom','2');
+  const enlarged = await board.boundingBox();
+  await drag(blank.x,blank.y,-55,40);
+  assert.deepEqual(await offset(board,enlarged),[-55,40]);
+  assert.ok(!(await stage.getAttribute('class')).includes('panning'));
+  await page.locator('#btnFit').click();
+  assert.deepEqual(await board.boundingBox(),centered);
+
+  await expose(page,'btnCrop');
+  await page.locator('#btnCrop').click();
+  const cropBefore = await page.evaluate(()=>({...state.crop}));
+  const crop = page.locator('#cropCanvas');
+  const view = await crop.boundingBox();
+  await drag(view.x+view.width/2,view.y+view.height/2,36,-44);
+  assert.deepEqual(await offset(crop,view),[36,-44]);
+  assert.deepEqual(await page.evaluate(()=>state.crop),cropBefore);
+  await page.locator('#btnCropCancel').click();
+  await waitRender(page);
+  assert.deepEqual(await board.boundingBox(),centered);
+}
+
 async function coreChecks(page){
   assert.ok(await page.locator('#dpi').isHidden());
   assert.ok(await page.locator('#recipeMode').isHidden());
@@ -61,8 +110,7 @@ async function coreChecks(page){
   assert.equal(await page.locator('#advancedMode').getAttribute('aria-pressed'),'false');
   assert.ok(await page.locator('#btnExport').isVisible());
   assert.ok(await page.locator('#btnFit').isVisible());
-  await page.selectOption('#zoom','2');
-  await page.locator('#btnFit').click();
+  await previewPanChecks(page);
   assert.equal(await page.locator('#zoom').inputValue(),'fit');
   assert.equal(await page.locator('#uiScale').inputValue(), '120');
   await page.selectOption('#uiScale','100');

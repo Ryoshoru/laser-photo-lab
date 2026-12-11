@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "material": "slate",
+  "content": "people",
+  "mode": "legacy",
+  "algo": "jarvis",
+  "wmm": 180,
+  "hmm": 186.9,
+  "dpi": 201,
+  "brightness": 0,
+  "contrast": 9,
+  "gamma": 1,
+  "usRadius": 30,
+  "usAmount": 70,
+  "detail": 100,
+  "invert": true,
+  "lockAspect": false,
+  "mirror": false,
+  "rotation": 0,
+  "materialCurves": {},
+  "preprocessing": []
+}

@@ -1,3 +1,7 @@
 .claude/
 Thumbs.db
 Desktop.ini
+/dist/
+/.ai-assets/
+/test-output/
+__pycache__/

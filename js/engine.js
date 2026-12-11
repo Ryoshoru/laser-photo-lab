@@ -24,7 +24,7 @@ const DOT8 = [ // clustered-dot halftone
   [42,56,62,52,23, 7, 5,17],[32,40,54,38,31,21,19,29]];
 
 /* serpentine error diffusion; mask==0 pixels are treated as fixed white */
-function errorDiffuse(gray, W, H, mask, kernel){
+function errorDiffuse(gray, W, H, mask, kernel, respectGaps = false){
   const {d, k} = kernel;
   const burn = new Uint8Array(W*H);
   for (let y=0; y<H; y++){
@@ -43,6 +43,10 @@ function errorDiffuse(gray, W, H, mask, kernel){
         if (nx<0||nx>=W||ny>=H) continue;
         const nidx = ny*W+nx;
         if (!mask[nidx]) continue;
+        if (respectGaps && (Math.abs(dx) === 2 || k[j][1] === 2)) {
+          const mx = x + Math.round(dx / 2), my = y + Math.floor(k[j][1] / 2);
+          if (!mask[my * W + mx]) continue;
+        }
         gray[nidx] += err * k[j][2] / d;
       }
     }

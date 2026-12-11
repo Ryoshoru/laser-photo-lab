@@ -1,8 +1,12 @@
 "use strict";
 /* ---------------- materials ---------------- */
 const MATERIALS = {
-  wood:   {burn:'#3a220e', invert:false, alpha:235},
-  slate:  {burn:'#d3d7da', invert:true,  alpha:225},
+  wood:   {burn:'#2a170d', invert:false, alpha:235, swatch:'linear-gradient(145deg,#c59d6e,#836246)'},
+  birch:  {burn:'#352317', invert:false, alpha:235, texture:'wood', tint:'#efcd95', swatch:'#d9b685'},
+  oak:    {burn:'#24170f', invert:false, alpha:238, texture:'wood', tint:'#b4854f', swatch:'#a97a4e'},
+  maple:  {burn:'#372519', invert:false, alpha:233, texture:'wood', tint:'#dec08d', swatch:'#cab284'},
+  walnut: {burn:'#120b08', invert:false, alpha:238, texture:'wood', tint:'#523721', swatch:'#63462f'},
+  slate:  {burn:'#d3d7da', invert:true,  alpha:225, swatch:'linear-gradient(130deg,#41464c,#202328)'},
   acrylic:{burn:'#e9e9ee', invert:true,  alpha:215},
   leather:{burn:'#2a170a', invert:false, alpha:235},
   cork:   {burn:'#41260f', invert:false, alpha:230},
@@ -128,29 +132,44 @@ function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a
    procedural tiles above remain as the fallback for other materials
    or if the folder is missing */
 const MATERIAL_PHOTOS = {
-  wood:  {src:WOOD_BG,  rotate:true},   // rotate 90° → horizontal grain
+  wood:  {src:WOOD_BG,  rotate:false},   // rotate 90° → horizontal grain
   slate: {src:SLATE_BG, rotate:false},
 };
 for (const cfg of Object.values(MATERIAL_PHOTOS)){
   const img = new Image();
-  img.onload = () => { cfg.img = img; if (state.out) drawPreview(); };
+  img.onload = () => { cfg.img = img; if (document.readyState !== 'loading' && state.out) drawPreview(); };
   img.src = cfg.src;
 }
 function drawMaterialBg(ctx, mat, w, h){
-  const ph = MATERIAL_PHOTOS[mat];
-  if (ph && ph.img){
-    if (ph.rotate){
-      ctx.save();
-      ctx.translate(w/2, h/2);
-      ctx.rotate(Math.PI/2);
-      ctx.drawImage(ph.img, -h/2, -w/2, h, w);
-      ctx.restore();
-    } else {
-      ctx.drawImage(ph.img, 0, 0, w, h);
-    }
+  const material = MATERIALS[mat];
+  const texture = material.texture || mat;
+  const ph = MATERIAL_PHOTOS[texture];
+  const scale = params.textureScale;
+  if (ph?.img){
+    const sw = ph.img.width / scale, sh = ph.img.height / scale;
+    const sx = (ph.img.width - sw) / 2, sy = (ph.img.height - sh) / 2;
+    ctx.save();
+    ctx.translate(w / 2, h / 2);
+    const rotated = ph.rotate !== params.textureRotate;
+    if (rotated) ctx.rotate(Math.PI / 2);
+    const width = rotated ? h : w, height = rotated ? w : h;
+    ctx.drawImage(ph.img, sx, sy, sw, sh, -width / 2, -height / 2, width, height);
+    ctx.restore();
   } else {
-    ctx.fillStyle = ctx.createPattern(materialTile(mat), 'repeat');
+    ctx.save();
+    ctx.scale(scale, scale);
+    const pattern = ctx.createPattern(materialTile(texture), 'repeat');
+    if (params.textureRotate && typeof DOMMatrix === 'function') pattern.setTransform(new DOMMatrix().rotate(90));
+    ctx.fillStyle = pattern;
+    ctx.fillRect(0, 0, w / scale, h / scale);
+    ctx.restore();
+  }
+  if (material.tint){
+    ctx.save();
+    ctx.fillStyle = material.tint;
+    ctx.globalAlpha = 0.4;
     ctx.fillRect(0, 0, w, h);
+    ctx.restore();
   }
 }
 

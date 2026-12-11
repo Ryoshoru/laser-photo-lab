@@ -1,47 +1,80 @@
-# Laser Dither Studio
+# Laser Photo Lab 0.1.0
 
-A free, 100% offline image dithering tool for laser engraving. Runs entirely in your browser — **your images never leave your computer**.
+Laser Photo Lab is a material-first photo preparation app for laser engraving. It is an independent fork of [Laser Dither Studio](https://github.com/laperiut/dither-studio) at revision `c722582e87486e164851339181afd3523f7f04f5`. Open either portable HTML file directly in a modern browser. Both work from disk with no network connection. Photo processing and AI inference run on the device.
 
-**[▶ Use it in your browser](https://laperiut.github.io/dither-studio/)** &nbsp;·&nbsp; **[⬇ Download the single-file offline version](https://github.com/laperiut/dither-studio/releases/latest)** (save the file, double-click it, done — no install, no internet needed)
+## What Laser Photo Lab adds
 
-![Laser Dither Studio](https://img.shields.io/badge/100%25-offline-brightgreen) ![License](https://img.shields.io/badge/license-MIT-blue)
+| Area | Changes from Laser Dither Studio |
+| --- | --- |
+| Photo preparation | Material-aware automatic tone and detail processing, plus profiles for people, landscapes, animals, and line art. Manual controls remain available, with a legacy slate portrait preset for the reference settings. |
+| Engraving setup | A 201 DPI CO₂ reference, interchangeable DPI and line-interval controls, reusable JSON recipes, and a density test strip for building material response curves. |
+| Preview and export | Original, grayscale, dot, and material views with side-by-side comparison. Engraving PNG, 1-bit BMP, and JPG mockups share the same engraving mask. You can adjust the mockup appearance independently. |
+| Optional AI edition | Background removal and 4× upscaling run locally. Compare model results before applying them, undo each stage, and import supported ONNX models. |
+| Validation | Offline browser tests and comparison against measured CO₂ V2 exports. The legacy slate recipe reproduced the upstream test fixture pixel for pixel at 201 DPI. |
 
-## What it does
+The fork retains the upstream dither algorithms, cropping, and board placement. See the [test report](TEST_REPORT.md) for model compatibility, digital benchmark results, and pending machine validation.
 
-Prepares photos for laser engraving the same way paid/online tools like imag-r do:
+## Quick start
 
-- **Material presets** — wood, black slate, black acrylic, leather, cork, glass, anodized aluminium, white tile (Norton method) — each with the right invert setting and a realistic on-material preview
-- **12 dither algorithms** — Jarvis–Judice–Ninke, Stucki, Floyd–Steinberg, Atkinson, Burkes, Sierra (3 variants), Bayer 8×8 ordered, clustered-dot halftone, sketch, and plain threshold
-- **Size & DPI control** — set output size in mm and DPI (254 / 282 / 423 / 508); the exported PNG has the DPI embedded, so LightBurn / xTool just needs image mode set to **Pass-through**
-- **Adjustments** — brightness, contrast, gamma, unsharp mask sharpening
-- **Crop** — rectangular or circle crop
-- **Board / workpiece preview** — position the image on a board of your dimensions, drag to place
-- **Engraved preview** — simulates how the dots blend together in the real burn
-- **Customer mockups** — export a smooth "how it will look" JPG to send to customers
+1. Open a photo, drop it on the workspace, paste it, or use **Try sample**.
+2. Select **Black slate** for a light-marking surface or a wood profile for dark marks. Leave **Image profile** on **Automatic** for general photos. **People** uses gentler fine detail. **Landscape** and **Animals** bring out texture. **Graphics / line art** avoids the automatic photo enhancement.
+3. Set width or height and DPI. The resolution selector includes the 201 DPI CO₂ reference and the upstream 254 DPI default. DPI and line interval describe the same grid. Changing material preserves your dimensions and resolution.
+4. Review **Material**, **Dots**, **Grayscale**, **Original**, or **Compare**. The material simulation, raw dot view, and JPG mockup use the engraving mask. Spot size, color, strength and texture controls affect the simulation.
+5. Choose **Export engraving PNG**. In LightBurn, import the file, check its dimensions and polarity, then select **Pass-Through** so LightBurn uses the prepared raster. The JPG under **Export options** is a customer mockup. Board position affects the JPG. Operator-confirmed material and machine settings remain in LightBurn. [LightBurn Image Mode reference](https://docs.lightburnsoftware.com/latest/Reference/CutSettingsEditor/ImageMode/#pass-through)
 
-> imag-r's algorithm names (Norton, Kasia, Baning…) are proprietary presets built on the open algorithms above. Jarvis / Stucki give the smooth photographic look; "Norton" = white tile material + invert.
+Engraving PNG and 1-bit BMP encode black as laser on and white as laser off. A 1424 × 1479 export at 201 DPI has a physical size of about 179.95 × 186.90 mm. PNG pixels-per-metre rounding represents approximately 200.99 DPI when decoded. The output caps are 32 MP and 16,000 px per side.
 
-## Running it
+## Slate reference and recipes
 
-**Easiest:** download [`dist/dither-studio-portable.html`](dist/dither-studio-portable.html) — a single self-contained file with everything embedded. Works from your desktop with no internet connection.
+**Advanced processing → Slate / Portrait – legacy reference** loads the screenshot settings. It sets black slate, inversion, 180 × 186.9 mm, 201 DPI, brightness 0, contrast +9, gamma 1, upstream unsharp radius 30 px and gain 70%, and Jarvis–Judice–Ninke dithering. It uses the original opaque-image processing order. Reapplying the recipe resets those values. **Reset adjustments** returns to Automatic and retains the current material, crop and dimensions. Manual mode gives direct access to the adjustment and dither controls.
 
-**From source:** clone the repo and open `dither-studio.html` in any modern browser.
+Use **Save recipe JSON** and **Import recipe** under **Export options** to move settings between copies. The app attempts to remember the last recipe locally. File-origin storage is browser dependent. Recipe files contain settings and AI provenance. Photos, cutouts, AI weights and crop coordinates are separate from recipe files.
 
-**Rebuilding the portable file** after editing the source:
+| Recipe field | Meaning |
+| --- | --- |
+| `material`, `content`, `mode`, `algo` | Stable IDs, validated on import. |
+| `wmm`, `hmm`, `dpi` | Width/height in mm, 1–2000. Resolution in DPI, 10–1200. |
+| `brightness`, `contrast`, `gamma` | Code-value offset, contrast input and gamma exponent control. Brightness and contrast −100 to +100, gamma 0.1–3. |
+| `usRadius`, `usAmount`, `detail` | Legacy radius in output px, 0–60. Gain in %, 0–1500. Automatic detail strength in %, 0–200. |
+| `invert`, `mirror`, `rotation`, `lockAspect` | Material polarity override, horizontal flip, quarter turns, and proportion lock. |
+| `materialCurves` | Optional per-material calibration pairs `[coverage, response]` in the range 0–1. Both coordinates increase strictly, starting at `[0,0]` and ending at `[1,1]`. |
 
-```
+The **Density test strip** exports nine known mark-density patches at the current DPI. For calibration, interpret response as normalized lightening on slate or normalized darkening on wood and enter the measured monotone pairs in an exported recipe. The app interpolates the inverse response before dithering and applies it in Automatic and Manual. The supplied materials use the nominal coverage mapping and provisional preview colors. Wood variants share that mapping with different preview tints.
+
+## Optional offline AI edition
+
+Open `laser-photo-lab-ai.html`, load a photo, then expand **Prepare image**. Both AI operations start off. **Run** applies a selected result. **Compare** queues the selected eligible models one at a time and shows the original or conventional resize beside their results. Use **Mask** to inspect matte edges and **Material** to compare renders derived from the exact candidate engraving grids up to 8.5 MP. Choose **Use this result** to commit a candidate. **Undo last stage** or **Restore original** lets you roll back without replacing your original. You can export the prepared image as an RGBA PNG.
+
+The included MODNet and U²-Net-p models serve portrait and general removal. The two Real-ESRGAN General variants provide 4× neural enlargement with different noise treatment. Automatic skips neural upscaling up to 1.15× and shows the requested enlargement against the current physical output. For modest enlargement the included native 4× result is reduced to the final target. Above 4×, the app continues with a clearly displayed scale notice. The standard raster export always uses your chosen size and DPI.
+
+The preferred order is removal followed by upscale. Reapplying removal invalidates the later upscale. AI preparations respect the active crop and retain source opacity. Changing material or DPI rerenders engraving and reuses the already applied AI result. Opening a new image or applying a crop clears the current AI stages. AI is disabled in the legacy slate workflow.
+
+### Model import and device check
+
+Open **Models and device**. Choose the exact model/build, follow its source and terms link if you need to obtain the artifact, and import the corresponding single-file ONNX from disk. Files are held for the session. Re-import them after reopening the HTML. The model manager checks the expected file size and publisher or measured SHA-256 where available, and validates graph signatures before processing. For gated RMBG 2.0 the publisher does not expose a checksum in the unauthenticated file listing. The app records the local hash and checks the graph at load time.
+
+**Commercial use only** is the default. BRIA weights and the BEN3 public generator are separate optional imports with rights acknowledgement. Confirm the rights for your intended use before importing. If commercial rights apply, confirm them separately. The BRIA and DINOv3 terms are available from the model manager. There are no embedded restricted weights or automatic model downloads. [BRIA RMBG 1.4](https://huggingface.co/briaai/RMBG-1.4) · [BRIA RMBG 2.0](https://huggingface.co/briaai/RMBG-2.0) · [BEN3](https://huggingface.co/PramaLLC/BEN3) · [DINOv3 terms](https://github.com/facebookresearch/dinov3/blob/main/LICENSE.md)
+
+**Check WebGPU device** reports adapter availability and relevant limits. **Run device self-test** executes a small Real-ESRGAN operation and reports the observed provider. Choose **WebGPU only** to require WebGPU. Auto may use the tested WASM fallback. The adapter report concerns browser capabilities. The model must finish successfully before a provider is reported. InSPyReNet and BEN3 can take about a minute on the tested CPU. Cancel terminates the current worker. Core editing and export remain independent of it.
+
+## Build from modular source
+
+Core development needs Node.js. AI packaging additionally uses npm, curl and tar to obtain the exact runtime and permissive bundled model files at build time.
+
+```sh
 node build-portable.js
+node scripts/fetch-ai-assets.mjs .ai-assets
+node build-portable.js --ai .ai-assets
 ```
 
-## Typical workflow
+The build produces `dist/laser-photo-lab.html` and `dist/laser-photo-lab-ai.html`. The two files are self-contained. The build verifies SHA-256 before embedding runtime and model payloads. Runtime code, WASM and ONNX bytes are embedded and loaded through local Blob URLs. The upstream MIT license, texture sources, ONNX Runtime notices and bundled model licenses are included.
 
-1. Open (or drag & drop / paste) a photo
-2. Pick your material — invert and preview update automatically
-3. Set the real-world size in mm and your machine's DPI
-4. Tweak brightness / contrast / gamma / sharpening while watching the on-material preview
-5. Choose a dither algorithm (Jarvis or Stucki for photos)
-6. **Download PNG** → import into LightBurn / xTool with image mode **Pass-through**
+For validation, see [TEST_REPORT.md](TEST_REPORT.md). To repeat browser smoke tests use Playwright with Chromium installed. Optionally point `CHROMIUM_BIN` to an existing executable. Set `LAB_BENCHMARK_TARGET` to the calibration target extracted from the handoff ZIP.
 
-## License
+```sh
+node tests/offline.cjs
+node tests/offline.cjs --ai
+python tests/measure.py /path/to/laser_photo_lab_work_handoff_v1_4.zip test-output
+```
 
-MIT — free to use, copy, modify, and share.
+The Python checks need NumPy, Pillow and SciPy. These are development tools. Review the browser requirements and model status in the report before treating the test results as hardware compatibility claims.

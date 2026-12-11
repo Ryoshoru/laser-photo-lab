@@ -1,0 +1,199 @@
+"use strict";
+
+const CONTENT_PROFILES = Object.freeze({
+  automatic: {fine: 0.62, broad: 0.23, floor: 2.2, ceiling: 24},
+  people: {fine: 0.43, broad: 0.26, floor: 3.8, ceiling: 19},
+  landscape: {fine: 0.81, broad: 0.38, floor: 1.8, ceiling: 29},
+  animals: {fine: 0.85, broad: 0.25, floor: 2.5, ceiling: 26},
+  graphics: {fine: 0, broad: 0, floor: 0, ceiling: 0},
+});
+const DITHER_IDS = [...Object.keys(KERNELS), 'bayer', 'halftone', 'sketch', 'threshold'];
+const RECIPE_LIMITS = {
+  wmm: [1, 2000], hmm: [1, 2000], dpi: [10, 1200], brightness: [-100, 100],
+  contrast: [-100, 100], gamma: [0.1, 3], usRadius: [0, 60], usAmount: [0, 1500],
+  detail: [0, 200],
+};
+const LEGACY_SLATE = Object.freeze({
+  mode: 'legacy', material: 'slate', content: 'people', invert: true,
+  wmm: 180, hmm: 186.9, dpi: 201, lockAspect: false, mirror: false,
+  brightness: 0, contrast: 9, gamma: 1, usRadius: 30, usAmount: 70, algo: 'jarvis', detail: 100,
+});
+
+function clamp(value, min, max) {
+  return Math.min(max, Math.max(min, value));
+}
+
+function validateRecipe(recipe, materials) {
+  if (recipe?.version !== 1 || !Object.hasOwn(materials, recipe.material) ||
+      !Object.hasOwn(CONTENT_PROFILES, recipe.content) ||
+      !['automatic', 'manual', 'legacy'].includes(recipe.mode) || !DITHER_IDS.includes(recipe.algo)) {
+    throw new Error('Unsupported recipe version, material, profile or algorithm.');
+  }
+  const clean = {
+    version: 1, material: recipe.material, content: recipe.content, mode: recipe.mode, algo: recipe.algo,
+  };
+  for (const [key, [min, max]] of Object.entries(RECIPE_LIMITS)) {
+    const value = recipe[key];
+    if (!Number.isFinite(value) || value < min || value > max) throw new Error('Invalid recipe value: ' + key);
+    clean[key] = value;
+  }
+  for (const key of ['invert', 'lockAspect', 'mirror']) {
+    if (typeof recipe[key] !== 'boolean') throw new Error('Invalid recipe option: ' + key);
+    clean[key] = recipe[key];
+  }
+  const rotation = recipe.rotation ?? 0;
+  if (![0, 90, 180, 270].includes(rotation)) throw new Error('Invalid recipe rotation.');
+  clean.rotation = rotation;
+  clean.materialCurves = {};
+  const curves = recipe.materialCurves ?? {};
+  if (typeof curves !== 'object' || Array.isArray(curves)) throw new Error('Invalid material calibration curves.');
+  for (const [material, points] of Object.entries(curves)) {
+    if (!Object.hasOwn(materials, material) || !Array.isArray(points) || points.length < 2 || points.length > 33) {
+      throw new Error('Invalid calibration for ' + material);
+    }
+    const cleanPoints = [];
+    let last = [-1, -1];
+    for (const point of points) {
+      if (!Array.isArray(point) || point.length !== 2 ||
+          point.some((value, i) => !Number.isFinite(value) || value <= last[i] || value > 1)) {
+        throw new Error('Coverage and response must increase strictly from 0 to 1.');
+      }
+      last = point;
+      cleanPoints.push([...point]);
+    }
+    if (cleanPoints[0][0] !== 0 || cleanPoints[0][1] !== 0 || last[0] !== 1 || last[1] !== 1) {
+      throw new Error('The material calibration must start at [0,0] and end at [1,1].');
+    }
+    clean.materialCurves[material] = cleanPoints;
+  }
+  return clean;
+}
+
+function luminancePercentile(histogram, total, fraction) {
+  let sum = 0;
+  for (let value = 0; value < histogram.length; value++) {
+    sum += histogram[value];
+    if (sum >= total * fraction) return value;
+  }
+  return 255;
+}
+
+function alphaBlur(gray, weight, W, H, sigma) {
+  if (!weight) return gaussianBlur(gray, W, H, sigma);
+  const weighted = Float32Array.from(gray, (value, i) => value * weight[i]);
+  const values = gaussianBlur(weighted, W, H, sigma);
+  const weights = gaussianBlur(weight, W, H, sigma);
+  for (let i = 0; i < values.length; i++) {
+    values[i] = weights[i] > 0.0001 ? values[i] / weights[i] : gray[i];
+  }
+  return values;
+}
+
+function adaptiveEnhance(gray, mask, weight, W, H, p, stats) {
+  const profile = CONTENT_PROFILES[p.content];
+  const range = stats.high - stats.low;
+  const detail = p.detail / 100;
+  const useDetail = profile.fine && detail && range > 12;
+  const pitch = p.dpi / 25.4;
+  const fine = useDetail ? alphaBlur(gray, weight, W, H, Math.max(0.65, 0.18 * pitch)) : null;
+  const broad = useDetail ? alphaBlur(gray, weight, W, H, Math.max(1.2, 0.84 * pitch)) : null;
+  const centered = Math.max(0, 1 - Math.abs(stats.median - 128) / 80);
+  const expansion = p.content !== 'graphics' && range >= 36
+    ? clamp((160 - range) / 850, 0, 0.11) * centered : 0;
+  for (let i = 0; i < gray.length; i++) {
+    if (!mask[i]) continue;
+    const value = gray[i];
+    let adjusted = value + expansion * (value - stats.median) * (4 * value * (255 - value) / 65025);
+    if (fine) {
+      const high = value - fine[i];
+      const mid = fine[i] - broad[i];
+      const suppress = Math.abs(high) / (Math.abs(high) + profile.floor);
+      const delta = (profile.fine * high * suppress + profile.broad * mid) * detail;
+      const limit = Math.min(profile.ceiling, 4 + 0.42 * Math.min(value, 255 - value));
+      adjusted += limit * Math.tanh(delta / limit);
+    }
+    gray[i] = clamp(adjusted, 0, 255);
+  }
+}
+
+function inverseResponse(points){
+  const lut = new Float32Array(256);
+  let segment = 1;
+  for (let i = 0; i < lut.length; i++) {
+    const target = i / 255;
+    while (target > points[segment][1]) segment++;
+    const [c0, r0] = points[segment - 1], [c1, r1] = points[segment];
+    lut[i] = 255 * (c0 + (c1 - c0) * (target - r0) / (r1 - r0));
+  }
+  return lut;
+}
+
+function processRaster(pixels, W, H, p) {
+  const count = W * H;
+  const gray = new Float32Array(count);
+  const mask = new Uint8Array(count);
+  const histogram = new Float64Array(256);
+  const legacy = p.mode === 'legacy';
+  let transparent = false, total = 0;
+  for (let i = 0, j = 0; i < count; i++, j += 4) {
+    const alpha = pixels[j + 3];
+    if (alpha < 255) transparent = true;
+    mask[i] = alpha >= (legacy ? 128 : 1) ? 1 : 0;
+    const tone = 0.2126 * pixels[j] + 0.7152 * pixels[j + 1] + 0.0722 * pixels[j + 2];
+    gray[i] = tone;
+    histogram[Math.round(tone)] += alpha;
+    total += alpha;
+  }
+  const stats = total ? {
+    low: luminancePercentile(histogram, total, 0.01),
+    median: luminancePercentile(histogram, total, 0.5),
+    high: luminancePercentile(histogram, total, 0.99),
+    shadows: histogram[0] / total, highlights: histogram[255] / total,
+  } : {low: 0, median: 0, high: 0, shadows: 0, highlights: 0};
+  const weight = transparent && !legacy ? new Float32Array(count) : null;
+  if (weight) for (let i = 0; i < count; i++) weight[i] = pixels[4 * i + 3] / 255;
+
+  if (total && p.mode === 'automatic') adaptiveEnhance(gray, mask, weight, W, H, p, stats);
+
+  const factor = (259 * (p.contrast + 255)) / (255 * (259 - p.contrast));
+  const toneCurve = v => 255 * Math.pow(clamp(factor * (v - 128) + 128 + p.brightness, 0, 255) / 255, 1 / p.gamma);
+  const lut = Float32Array.from({length: 256}, (_, v) => toneCurve(v));
+  for (let i = 0; i < count; i++) gray[i] = legacy ? lut[Math.round(gray[i])] : toneCurve(gray[i]);
+
+  if (p.usRadius > 0 && p.usAmount > 0) {
+    const blur = alphaBlur(gray, weight, W, H, p.usRadius / 2);
+    const amount = p.usAmount / 100;
+    for (let i = 0; i < count; i++) gray[i] = clamp(gray[i] + (gray[i] - blur[i]) * amount, 0, 255);
+  }
+
+  if (p.algo === 'sketch') {
+    const inv = Float32Array.from(gray, value => 255 - value);
+    const blur = alphaBlur(inv, weight, W, H, Math.max(2, Math.min(W, H) * 0.008));
+    for (let i = 0; i < count; i++) {
+      const den = 255 - blur[i];
+      const dodge = den <= 0 ? 255 : Math.min(255, gray[i] * 255 / den);
+      gray[i] = dodge * 0.88 + gray[i] * 0.12;
+    }
+  }
+
+  const enhanced = new Uint8ClampedArray(gray);
+  const points = !legacy && p.materialCurves?.[p.material];
+  const response = points ? inverseResponse(points) : null;
+  for (let i = 0; i < count; i++) {
+    let desiredCoverage = p.invert ? gray[i] : 255 - gray[i];
+    if (response) {
+      const lower = Math.floor(desiredCoverage);
+      const upper = Math.min(255, lower + 1);
+      desiredCoverage = response[lower] + (response[upper] - response[lower]) * (desiredCoverage - lower);
+    }
+    if (weight) desiredCoverage *= weight[i];
+    gray[i] = p.invert || weight || response ? 255 - desiredCoverage : gray[i];
+  }
+  const coverage = Uint8ClampedArray.from(gray, (value, index) => mask[index] ? 255 - value : 0);
+  let burn;
+  if (p.algo === 'bayer') burn = orderedDither(gray, W, H, mask, BAYER8);
+  else if (p.algo === 'halftone') burn = orderedDither(gray, W, H, mask, DOT8);
+  else if (p.algo === 'threshold') burn = thresholdDither(gray, W, H, mask);
+  else burn = errorDiffuse(gray, W, H, mask, KERNELS[p.algo === 'sketch' ? 'jarvis' : p.algo], transparent && !legacy);
+  return {burn, mask, enhanced, coverage, stats, W, H};
+}

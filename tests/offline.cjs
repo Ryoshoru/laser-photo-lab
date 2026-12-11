@@ -1,0 +1,262 @@
+"use strict";
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const path = require('node:path');
+const {pathToFileURL} = require('node:url');
+const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const root = path.resolve(__dirname, '..');
+const fixture = file => path.join(__dirname, 'fixtures', file);
+const config = {
+  output: path.resolve(process.env.LAB_TEST_OUTPUT || path.join(root, 'test-output')),
+  benchmark: process.env.LAB_BENCHMARK_TARGET,
+  edition: process.argv.includes('--ai') ? 'laser-photo-lab-ai' : 'laser-photo-lab',
+};
+
+async function download(page, selector, filename){
+  const [file] = await Promise.all([page.waitForEvent('download'), page.locator(selector).click()]);
+  await file.saveAs(path.join(config.output, filename));
+  return fs.readFile(path.join(config.output, filename));
+}
+
+function waitRender(page){ return page.waitForFunction(() => !$('btnExportTop').disabled); }
+
+async function openImage(page, file){
+  await page.locator('#fileInput').setInputFiles(file);
+  await page.waitForFunction(filename => $('filename').textContent === filename && !$('btnExportTop').disabled, path.basename(file));
+}
+
+async function expose(page, id){
+  await page.evaluate(id => document.getElementById(id).closest('.closed')?.querySelector('h2 button').click(), id);
+}
+
+function stats(page){
+  return page.evaluate(() => ({
+    width:state.out.W, height:state.out.H, ms:Math.round(state.renderMs),
+    burn:state.out.burn.reduce((a,b) => a+b), worker:!!workerUrl,
+  }));
+}
+
+async function coreChecks(page){
+  await page.locator('#btnSample').click();
+  await waitRender(page);
+  const sample = await stats(page);
+  assert.equal(sample.width, 1000);
+  assert.equal(sample.height, 711);
+  await page.screenshot({path:path.join(config.output,'editor.png')});
+
+  await expose(page,'recipeMode');
+  await page.selectOption('#recipeMode','legacy');
+  await waitRender(page);
+  const legacy = await stats(page);
+  assert.deepEqual([legacy.width,legacy.height],[1424,1479]);
+  const legacyPng = await download(page,'#btnExportTop','legacy.png');
+  await expose(page,'btnBmp');
+  await download(page,'#btnBmp','legacy.bmp');
+  await download(page,'#btnStrip','density-strip.png');
+  await expose(page,'spotMm');
+  for (const [selector,value] of [['#spotMm','0.40'],['#markStrength','1.4'],['#textureScale','2']]) {
+    const field = page.locator(selector);
+    await field.fill(value);
+    await field.press('Tab');
+  }
+  await page.locator('#textureRotate').check();
+  await page.getByRole('button',{name:'Dots',exact:true}).click();
+  assert.deepEqual(await download(page,'#btnExportTop','legacy-preview-only.png'),legacyPng);
+  await download(page,'#btnRecipeSave','legacy-recipe.json');
+  await page.locator('#recipeInput').setInputFiles({
+    name:'invalid.json',mimeType:'application/json',buffer:Buffer.from('{"version":999}'),
+  });
+  await page.waitForFunction(()=>$('warn').textContent.includes('Unsupported recipe'));
+
+  await page.locator('#btnResetAdj').click();
+  await page.evaluate(() => {
+    Object.assign(params,{spotMm:0.26,markStrength:1,textureScale:1,textureRotate:false,lockAspect:true});
+    syncRecipe();
+  });
+  await openImage(page,fixture('astronaut.png'));
+  await page.selectOption('#contentProfile','people');
+  await waitRender(page);
+  await download(page,'#btnExportTop','portrait-slate.png');
+  await download(page,'#btnMockup','portrait-slate-mockup.jpg');
+  await page.selectOption('#material','wood');
+  await waitRender(page);
+  await download(page,'#btnExportTop','portrait-wood.png');
+  await openImage(page,fixture('chelsea.png'));
+  await page.selectOption('#contentProfile','animals');
+  await waitRender(page);
+  await download(page,'#btnExportTop','cat-wood.png');
+  await download(page,'#btnMockup','cat-wood-mockup.jpg');
+
+  // Use real crop, text, board and export controls before testing transparent data independently.
+  await expose(page,'btnCrop');
+  await page.locator('#btnCrop').click();
+  await page.locator('#cropCircle').check();
+  await page.locator('#btnCropApply').click();
+  await waitRender(page);
+  assert.equal(await page.evaluate(()=>state.out.burn[0]),0);
+  assert.equal(await page.evaluate(()=>state.out.mask[0]),0);
+  await expose(page,'btnAddText');
+  await page.locator('#btnAddText').click();
+  await page.locator('#txText').fill('Laser Photo Lab');
+  await expose(page,'boardOn');
+  await page.locator('#boardOn').check();
+  await page.locator('#btnCenter').click();
+  await page.locator('#btnBoardPreview').click();
+  await download(page,'#btnMockup','circle-board-text.jpg');
+
+  await page.evaluate(() => {
+    const c = document.createElement('canvas');
+    c.width = 120; c.height = 40;
+    const x = c.getContext('2d');
+    x.fillStyle='black'; x.fillRect(0,0,40,40);
+    x.fillStyle='white'; x.fillRect(40,0,40,40);
+    state.texts = [];
+    params.wmm = 30; params.hmm = 10; params.dpi = 101.6;
+    loadImage(c.toDataURL(),'alpha test');
+  });
+  await page.waitForFunction(()=>$('filename').textContent==='alpha test' && !$('btnExportTop').disabled);
+  for (const material of ['slate','wood']) {
+    await page.selectOption('#material',material);
+    await waitRender(page);
+    const marks = await page.evaluate(() => {
+      const row = state.out.burn.slice(state.out.W * 20, state.out.W * 21);
+      return [row[10],row[65],row[105],state.out.mask[state.out.W*20+105]];
+    });
+    assert.deepEqual(marks, material === 'slate' ? [0,1,0,0] : [1,0,0,0]);
+    await download(page,'#btnExportTop',`alpha-${material}.png`);
+  }
+
+  await page.locator('#recipeInput').setInputFiles(path.join(config.output,'legacy-recipe.json'));
+  await waitRender(page);
+  assert.deepEqual(await page.evaluate(()=>[params.material,params.dpi,params.contrast,params.usRadius,params.usAmount]), ['slate',201,9,30,70]);
+  await page.evaluate(()=>{params.wmm=2000;params.hmm=2000;params.dpi=1200;scheduleRender()});
+  await page.waitForFunction(()=>$('warn').textContent.includes('exceeds'));
+  assert.ok(await page.locator('#btnExportTop').isDisabled());
+  if (config.benchmark) {
+    await page.evaluate(()=>{
+      Object.assign(params,{wmm:180,hmm:186.9,dpi:201,lockAspect:false,mode:'automatic',content:'automatic',
+        brightness:0,contrast:0,gamma:1,detail:100,usAmount:0,usRadius:0,mirror:false,rotation:0,boardOn:false});
+      syncRecipe();
+    });
+    await openImage(page,config.benchmark);
+    const benchmark = {};
+    for (const [material,algorithms] of [
+      ['slate',['jarvis','stucki','atkinson']], ['wood',['jarvis']], ['glass',['jarvis']],
+    ]) {
+      await page.selectOption('#material',material);
+      await page.evaluate(m=>{params.mirror=m==='glass';scheduleRender()},material);
+      for (const algo of algorithms) {
+        await expose(page,'algo');
+        await page.selectOption('#algo',algo);
+        await waitRender(page);
+        const key = material + '-' + algo;
+        benchmark[key] = await stats(page);
+        await download(page,'#btnExportTop',key+'.png');
+      }
+    }
+    await page.evaluate(()=>{params.wmm=360;params.hmm=373.8;scheduleRender()});
+    await waitRender(page);
+    benchmark['8mp'] = await stats(page);
+    console.log(JSON.stringify({sample,legacy,benchmark},null,2));
+  }
+}
+
+async function aiChecks(page){
+  await openImage(page,fixture('astronaut.png'));
+  await expose(page,'btnPrepare');
+  await page.locator('#btnPrepare').click();
+  await page.evaluate(()=>{$('aiManager').open=true});
+  await page.locator('#aiDevice').click();
+  await page.waitForFunction(()=>!prep.busy);
+  console.log('Adapter',await page.evaluate(()=>prep.adapter));
+  if (await page.evaluate(()=>prep.adapter===null)) {
+    await page.selectOption('#aiBackend','webgpu');
+    assert.ok(await page.locator('#aiRun').isDisabled());
+    await page.selectOption('#aiBackend','auto');
+  }
+  await page.locator('#aiCompare').click();
+  await page.waitForFunction(()=>!prep.busy,{},{timeout:130000});
+  const summary = () => page.evaluate(()=>prep.results.map(result => ({
+    model:result.model.id, error:result.error, initialize:result.initializeMs, inference:result.inferenceMs,
+    elapsed:result.elapsed, provider:result.provider, width:result.result?.width, height:result.result?.height,
+  })));
+  const removal = await summary();
+  assert.equal(removal.filter(x=>!x.error).length,2);
+  assert.equal(await page.evaluate(()=>!!state.prepared),false);
+  await page.screenshot({path:path.join(config.output,'compare-removal.png')});
+  await page.selectOption('#aiView','mask');
+  await page.selectOption('#aiView','material');
+  await page.waitForFunction(()=>document.querySelectorAll('.aiImage canvas').length===3);
+  await page.screenshot({path:path.join(config.output,'compare-material.png')});
+  await page.getByRole('button',{name:'Use this result'}).first().click();
+  await waitRender(page);
+  assert.equal(await page.evaluate(()=>state.aiProvenance[0].id), 'modnet');
+  await download(page,'#aiSaveCutout','cutout.png');
+  await page.locator('#aiClose').click();
+  await page.selectOption('#material','slate');
+  await waitRender(page);
+  assert.equal(await page.evaluate(()=>state.out.burn.some((bit,i)=>bit && state.out.mask[i]===0)),false);
+  await download(page,'#btnExportTop','slate-cutout.png');
+
+  await openImage(page,fixture('astronaut-small-rgba.png'));
+  await page.locator('#btnPrepare').click();
+  await page.selectOption('#aiTask','upscale');
+  await page.locator('#aiCompare').click();
+  await page.waitForFunction(()=>!prep.busy,{},{timeout:150000});
+  const upscale = await summary();
+  assert.equal(upscale.filter(x=>!x.error).length,2);
+  assert.equal(upscale[0].width,644);
+  assert.equal(upscale[0].height,516);
+  await page.screenshot({path:path.join(config.output,'compare-upscale.png')});
+
+  const seam = await page.evaluate(async () => {
+    const [existing] = prep.results;
+    const full = await workerModel(existing.model, prep.input, 'wasm', 256);
+    let alpha = 0, rgb = 0, width = full.result.width;
+    for (let i=0, j=0; j<full.result.pixels.length; i++,j+=4) {
+      alpha = Math.max(alpha,Math.abs(full.result.pixels[j+3] - existing.result.pixels[j+3]));
+      const x = i % width;
+      if (x>=502 && x<522) for (let k=0;k<3;k++) {
+        rgb = Math.max(rgb,Math.abs(full.result.pixels[j+k] - existing.result.pixels[j+k]));
+      }
+    }
+    return {alpha,rgb};
+  });
+  assert.equal(seam.alpha,0);
+  await page.getByRole('button',{name:'Use this result'}).first().click();
+  await waitRender(page);
+  await page.locator('#aiUndo').click();
+  assert.equal(await page.evaluate(()=>state.prepared),null);
+  await page.locator('#aiCompare').click();
+  await page.locator('#aiCancel').click();
+  assert.equal(await page.evaluate(()=>prep.busy),false);
+  await page.selectOption('#aiImportModel','rmbg14');
+  await page.locator('#aiImport').click();
+  await page.waitForFunction(()=>$('aiStatus').textContent.includes('confirm applicable rights'));
+  await page.selectOption('#aiImportModel','inspyrenet');
+  await page.locator('#aiModelFile').setInputFiles({
+    name:'bad.onnx',mimeType:'application/octet-stream',buffer:Buffer.from('invalid'),
+  });
+  await page.waitForFunction(()=>$('aiStatus').textContent.includes('exact single-file'));
+  console.log(JSON.stringify({removal,upscale,seam},null,2));
+}
+
+(async () => {
+  await fs.mkdir(config.output,{recursive:true});
+  const browser = await chromium.launch({executablePath:process.env.CHROMIUM_BIN || undefined});
+  try {
+    const context = await browser.newContext({offline:true,viewport:{width:1366,height:800}});
+    const page = await context.newPage();
+    const errors = [], external = [];
+    page.on('pageerror',error=>errors.push(error.message));
+    page.on('request',request=>{if (/^https?:/i.test(request.url())) external.push(request.url());});
+    await page.goto(pathToFileURL(path.join(root,'dist',config.edition+'.html')).href);
+    if (config.edition.endsWith('-ai')) await aiChecks(page);
+    else await coreChecks(page);
+    await page.setViewportSize({width:390,height:700});
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));
+    assert.deepEqual(errors,[]);
+    assert.deepEqual(external,[]);
+    console.log('Offline Chromium ' + browser.version() + ' passed with zero external requests.');
+  } finally { await browser.close(); }
+})().catch(error=>{console.error(error);process.exitCode=1;});

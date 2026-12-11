@@ -1,20 +1,50 @@
-// Bundle the app back into one self-contained HTML file for sharing /
-// copying to another PC. Run:  node build-portable.js
-// Output: dist/dither-studio-portable.html
 "use strict";
-const fs = require('fs');
-const path = require('path');
-const ROOT = __dirname;
-
-let html = fs.readFileSync(path.join(ROOT, 'dither-studio.html'), 'utf8');
-
+// Build the offline core with node build-portable.js.
+// Build the selected-model edition with node build-portable.js --ai <prepared directory>.
+const fs = require('node:fs');
+const path = require('node:path');
+const zlib = require('node:zlib');
+const read = file => fs.readFileSync(path.join(__dirname, file), 'utf8');
+const opaque = input => input.replace(/<\/script/gi, '<\\/script');
+const encoded = input => zlib.gzipSync(input, {level: 6}).toString('base64');
+const data = (id, value) => `<script type="text/plain" id="${id}">${value}</script>`;
+let html = read('dither-studio.html');
 html = html.replace('<link rel="stylesheet" href="css/style.css">',
-  () => '<style>\n' + fs.readFileSync(path.join(ROOT, 'css/style.css'), 'utf8') + '</style>');
+  () => '<style>\n' + read('css/style.css') + '</style>');
+const worker = ['engine', 'pipeline', 'rasterworker'].map(name => read(`js/${name}.js`)).join('\n');
+html = html.replace('<script type="text/plain" id="rasterWorkerCode"></script>',
+  () => data('rasterWorkerCode', opaque(worker)));
 
+const aiDir = process.argv[2] === '--ai' && process.argv[3];
+const notice = [read('LICENSE'), read('ASSETS.md')];
+if (aiDir) {
+  const manifest = JSON.parse(read('ai/models.json'));
+  const load = name => fs.readFileSync(path.resolve(aiDir, name));
+  const checked = asset => {
+    const bytes = load(asset.file);
+    if (require('node:crypto').createHash('sha256').update(bytes).digest('hex') !== asset.sha256) {
+      throw new Error(`Unexpected SHA-256 for ${asset.file}`);
+    }
+    return bytes;
+  };
+  const assets = [
+    data('ortModule', encoded(checked(manifest.runtime.module))),
+    data('ortShim', encoded(checked(manifest.runtime.shim))),
+    data('ortWasm', encoded(checked(manifest.runtime.wasm))),
+    ...manifest.models.filter(m => m.bundled).map(m => data('weights-' + m.id, encoded(checked(m)))),
+    data('modelManifest', opaque(JSON.stringify(manifest))),
+    data('aiWorkerCode', opaque(read('ai/inference.js'))),
+  ];
+  notice.push(...manifest.notices.map(file => load(file).toString('utf8')));
+  html = html.replace('<!-- AI-PANEL -->', () => read('ai/panel.html') + '\n' +
+    assets.join('\n') + '\n<script src="js/prepare.js"></script>');
+} else {
+  html = html.replace('<!-- AI-PANEL -->', '');
+}
+html = html.replace('<!-- NOTICES -->', () => '<!--\n' + notice.join('\n\n').replace(/-->/g, '--&gt;') + '\n-->');
 html = html.replace(/<script src="js\/(\w+)\.js"><\/script>/g,
-  (m, name) => '<script>\n' + fs.readFileSync(path.join(ROOT, 'js', name + '.js'), 'utf8') + '</script>');
-
-fs.mkdirSync(path.join(ROOT, 'dist'), { recursive: true });
-const out = path.join(ROOT, 'dist', 'dither-studio-portable.html');
+  (_, name) => '<script>\n' + opaque(read(`js/${name}.js`)) + '</script>');
+fs.mkdirSync(path.join(__dirname, 'dist'), {recursive: true});
+const out = path.join(__dirname, 'dist', aiDir ? 'laser-photo-lab-ai.html' : 'laser-photo-lab.html');
 fs.writeFileSync(out, html);
-console.log('wrote ' + out + ' (' + fs.statSync(out).size + ' bytes)');
+console.log(`Wrote ${out} (${fs.statSync(out).size} bytes)`);

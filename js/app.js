@@ -28,18 +28,31 @@ const params = {
   usRadius: 0, usAmount: 0,
   algo: 'jarvis', zoom: 'fit',
   boardOn: false, boardW: 300, boardH: 200, posX: 0, posY: 0, boardPreview: false,
-  engrave: false,
+  engrave: true, mode: 'automatic', content: 'automatic', detail: 100,
+  mirror: false, rotation: 0, view: 'material', materialCurves: {},
+  spotMm: 0.26, markColor: null, markStrength: 1, textureScale: 1, textureRotate: false,
 };
 
 /* ---------------- pipeline ---------------- */
-let renderTimer = null, renderPending = false;
+const MAX_PIXELS = 32_000_000;
+const MAX_SIDE = 16000;
+let renderTimer, rasterWorker, workerUrl, generation = 0, readyGeneration = -1;
+
+function setExportState() {
+  const available = !!state.out && readyGeneration === generation && !state.cropMode;
+  $('btnExport').disabled = $('btnExportTop').disabled = $('btnMockup').disabled = !available;
+  $('btnDiagnostic').disabled = $('btnBmp').disabled = !available;
+}
+
 function scheduleRender(){
-  if (renderTimer) { renderPending = true; return; }
-  renderTimer = setTimeout(() => {
-    renderTimer = null;
-    render();
-    if (renderPending){ renderPending = false; scheduleRender(); }
-  }, 60);
+  generation++;
+  setExportState();
+  clearTimeout(renderTimer);
+  if (rasterWorker) {
+    rasterWorker.terminate();
+    rasterWorker = null;
+  }
+  renderTimer = setTimeout(render, 65);
 }
 
 function targetPx(){
@@ -48,95 +61,95 @@ function targetPx(){
   return {W, H};
 }
 
-function render(){
-  if (!state.source || state.cropMode) return;
-  const {W, H} = targetPx();
-  const warnEl = $('warn');
-  if (W*H > 40e6){
-    warnEl.style.display='block';
-    warnEl.textContent = `Output would be ${(W*H/1e6).toFixed(0)} megapixels — reduce size or DPI (limit 40 MP).`;
-    return;
-  }
-  warnEl.style.display='none';
-  $('busy').style.display='inline';
-
-  // let the busy indicator paint before the heavy work
-  // (plain setTimeout, not rAF — rAF never fires in a hidden/background tab)
-  setTimeout(() => {
-    try { renderCore(W, H); }
-    finally { $('busy').style.display='none'; }
-  }, 15);
+function reportError(message = '') {
+  $('warn').textContent = message;
+  $('warn').style.display = message ? 'block' : 'none';
 }
 
-function renderCore(W, H){
-  const work = document.createElement('canvas');
-  work.width=W; work.height=H;
-  const wx = work.getContext('2d');
-  wx.imageSmoothingQuality='high';
-  wx.drawImage(state.source, 0, 0, W, H);
-  const img = wx.getImageData(0,0,W,H);
-  const p = img.data;
+function transformedSource(source) {
+  if (!params.mirror && !params.rotation) return source;
+  const canvas = document.createElement('canvas');
+  const turned = params.rotation % 180 !== 0;
+  canvas.width = turned ? source.height : source.width;
+  canvas.height = turned ? source.width : source.height;
+  const ctx = canvas.getContext('2d');
+  ctx.translate(canvas.width / 2, canvas.height / 2);
+  if (params.mirror) ctx.scale(-1, 1);
+  ctx.rotate(params.rotation * Math.PI / 180);
+  ctx.drawImage(source, -source.width / 2, -source.height / 2);
+  return canvas;
+}
 
-  const N = W*H;
-  let gray = new Float32Array(N);
-  const mask = new Uint8Array(N);
-  for (let i=0, j=0; i<N; i++, j+=4){
-    mask[i] = p[j+3] >= 128 ? 1 : 0;
-    gray[i] = 0.2126*p[j] + 0.7152*p[j+1] + 0.0722*p[j+2];
-  }
-
-  // brightness / contrast / gamma via LUT
-  const c = params.contrast;
-  const f = (259*(c+255))/(255*(259-c));
-  const invG = 1/params.gamma;
-  const lut = new Float32Array(256);
-  for (let v=0; v<256; v++){
-    let o = f*(v-128)+128 + params.brightness;
-    o = Math.min(255, Math.max(0, o));
-    o = 255*Math.pow(o/255, invG);
-    lut[v] = o;
-  }
-  for (let i=0;i<N;i++) gray[i] = lut[Math.min(255, Math.max(0, Math.round(gray[i])))];
-
-  // unsharp mask
-  if (params.usRadius > 0 && params.usAmount > 0){
-    const sigma = params.usRadius/2;
-    const blur = gaussianBlur(gray, W, H, sigma);
-    const amt = params.usAmount/100;
-    for (let i=0;i<N;i++){
-      const v = gray[i] + (gray[i]-blur[i])*amt;
-      gray[i] = Math.min(255, Math.max(0, v));
-    }
-  }
-
-  // sketch pre-process (colour-dodge pencil effect)
-  if (params.algo === 'sketch'){
-    const inv = new Float32Array(N);
-    for (let i=0;i<N;i++) inv[i] = 255-gray[i];
-    const bl = gaussianBlur(inv, W, H, Math.max(2, Math.min(W,H)*0.008));
-    for (let i=0;i<N;i++){
-      const den = 255-bl[i];
-      const dodge = den <= 0 ? 255 : Math.min(255, gray[i]*255/den);
-      gray[i] = dodge*0.88 + gray[i]*0.12;
-    }
-  }
-
-  // invert
-  if (params.invert)
-    for (let i=0;i<N;i++) gray[i] = 255-gray[i];
-
-  // dither
-  let burn;
-  const a = params.algo;
-  if (a === 'bayer')          burn = orderedDither(gray, W, H, mask, BAYER8);
-  else if (a === 'halftone')  burn = orderedDither(gray, W, H, mask, DOT8);
-  else if (a === 'threshold') burn = thresholdDither(gray, W, H, mask);
-  else if (a === 'sketch')    burn = errorDiffuse(gray, W, H, mask, KERNELS.jarvis);
-  else                        burn = errorDiffuse(gray, W, H, mask, KERNELS[a]);
-
-  state.base = {burn, mask, W, H};
-  retext();
+function render(){
+  if (!state.source || state.cropMode) { $('busy').style.display = 'none'; updateInfo(); return; }
+  const {W, H} = targetPx();
   updateInfo();
+  if (W * H > MAX_PIXELS || Math.max(W, H) > MAX_SIDE) {
+    $('busy').style.display = 'none';
+    reportError('Output exceeds 32 MP or 16,000 px per side. Reduce the size or DPI.');
+    return;
+  }
+  reportError();
+  $('busy').style.display = 'inline';
+  const id = generation;
+  const started = performance.now();
+  const recipe = {...params};
+  try {
+    const work = document.createElement('canvas');
+    work.width = W; work.height = H;
+    const ctx = work.getContext('2d', {willReadFrequently: true});
+    ctx.imageSmoothingQuality = 'high';
+    state.renderSource = transformedSource(state.prepared || state.source);
+    ctx.drawImage(state.renderSource, 0, 0, W, H);
+    const {data} = ctx.getImageData(0, 0, W, H);
+    const finish = result => {
+      if (id !== generation) return;
+      $('busy').style.display = 'none';
+      if (result.error) { reportError(result.error); return; }
+      try {
+        state.base = result;
+        retext();
+        readyGeneration = id;
+        state.renderMs = performance.now() - started;
+        const {low, median, high} = result.stats;
+        let dots = 0;
+        for (const bit of state.out.burn) dots += bit;
+        $('diagnostics').textContent =
+          `P1 / median / P99: ${low} / ${median} / ${high} · ${(100*dots/(W*H)).toFixed(1)}% marks`;
+        setExportState();
+      } catch (error) { reportError(error.message); }
+    };
+    const sync = () => {
+      try { finish(processRaster(data, W, H, recipe)); }
+      catch (error) { finish({error: error.message}); }
+    };
+    const code = $('rasterWorkerCode')?.textContent.trim();
+    if (!code || !window.Worker) { setTimeout(sync, 0); return; }
+    workerUrl ||= URL.createObjectURL(new Blob([code], {type: 'text/javascript'}));
+    try {
+      const worker = new Worker(workerUrl);
+      rasterWorker = worker;
+      worker.onmessage = event => {
+        worker.terminate();
+        if (rasterWorker === worker) rasterWorker = null;
+        finish(event.data);
+      };
+      worker.onerror = event => {
+        worker.terminate();
+        if (rasterWorker === worker) rasterWorker = null;
+        finish({error: event.message || 'Image worker stopped. Try a smaller image.'});
+      };
+      worker.postMessage({pixels: data, W, H, recipe}, [data.buffer]);
+    } catch (error) {
+      rasterWorker?.terminate();
+      rasterWorker = null;
+      if (data.byteLength) sync();
+      else finish({error: error.message});
+    }
+  } catch (error) {
+    $('busy').style.display = 'none';
+    reportError(error.message);
+  }
 }
 
 /* ---------------- text overlay ----------------
@@ -219,13 +232,13 @@ function stampCanvas(c, x0, y0, W, H, put){
   }
 }
 
-function applyTexts(burn, mask, W, H){
-  state.textBoxes = state.texts.map(() => null);
+function applyTexts(burn, mask, W, H, updateHitTargets = true){
+  const boxes = state.texts.map(() => null);
   const items = [];
   state.texts.forEach((t, idx) => {
     if (!String(t.text).trim()) return;
     const r = renderTextItem(t);
-    state.textBoxes[idx] = {x: r.x0, y: r.y0, w: r.c.width, h: r.c.height};
+    boxes[idx] = {x: r.x0, y: r.y0, w: r.c.width, h: r.c.height};
     items.push({t, r});
   });
   // pass 1: every offset halo clears the image, so a neighbouring text's
@@ -236,7 +249,8 @@ function applyTexts(burn, mask, W, H){
   for (const {t, r} of items)
     stampCanvas(r.c, r.x0, r.y0, W, H,
       t.mode === 'blank' ? i => { burn[i] = 0; }
-                         : i => { burn[i] = 1; mask[i] = 1; });
+                         : i => { if (mask[i]) burn[i] = 1; });
+  if (updateHitTargets) state.textBoxes = boxes;
 }
 
 /* ---------------- preview drawing ---------------- */
@@ -249,18 +263,30 @@ function drawPreview(){
 
   x.clearRect(0,0,W,H);
 
-  if (params.previewMat){
+  if (params.view === 'original' || params.view === 'enhanced'){
+    if (params.view === 'original') x.drawImage(transformedSource(state.source), 0, 0, W, H);
+    else drawGrayscale(x, W, H, state.base.enhanced, mask);
+  } else if (params.previewMat){
     const mat = MATERIALS[params.material];
     // on a board the material shows through from the board itself;
     // standalone, the canvas carries its own background
     if (!params.boardOn) drawMaterialBg(x, params.material, W, H);
     x.drawImage(makeBurnLayer(isEngraveView()), 0, 0);
+    if (params.view === 'compare') {
+      x.save();
+      x.beginPath();
+      x.rect(0, 0, W * Number($('compareDivider').value) / 100, H);
+      x.clip();
+      x.clearRect(0, 0, W, H);
+      x.drawImage(transformedSource(state.source), 0, 0, W, H);
+      x.restore();
+    }
   } else {
     const layer = x.createImageData(W,H);
     const lp = layer.data;
     for (let i=0, j=0; i<burn.length; i++, j+=4){
       if (!mask[i]){
-        if (!params.boardOn){ lp[j]=230; lp[j+1]=230; lp[j+2]=232; lp[j+3]=255; }
+        if (!params.boardOn){ lp[j]=255; lp[j+1]=255; lp[j+2]=255; lp[j+3]=255; }
         continue; // on board: transparent, board shows through
       }
       if (burn[i]){ lp[j]=0; lp[j+1]=0; lp[j+2]=0; lp[j+3]=255; }
@@ -286,10 +312,10 @@ const isEngraveView = () => params.engrave || (params.boardOn && params.boardPre
    laser dot is a ~0.15 mm spot, not a hard pixel; adjacent dots bleed and
    merge. Blur the dot mask into a coverage map and blend the burn colour
    by coverage — which is what the eye (and the customer) sees. */
-function makeBurnLayer(engrave){
-  const {burn, mask, W, H} = state.out;
+function makeBurnLayer(engrave, output = state.out){
+  const {burn, mask, W, H} = output;
   const mat = MATERIALS[params.material];
-  const col = hexToRgb(mat.burn);
+  const col = hexToRgb(params.markColor || mat.burn);
   const cvs = document.createElement('canvas');
   cvs.width=W; cvs.height=H;
   const ctx = cvs.getContext('2d');
@@ -299,13 +325,13 @@ function makeBurnLayer(engrave){
     const N = W*H;
     let cov = new Float32Array(N);
     for (let i=0;i<N;i++) cov[i] = burn[i] ? 1 : 0;
-    cov = gaussianBlur(cov, W, H, Math.max(1.3, 0.08*mm2px(1)));
+    cov = gaussianBlur(cov, W, H, Math.max(0.5, 0.5*mm2px(params.spotMm)));
     for (let i=0, j=0; i<N; i++, j+=4){
       if (!mask[i]) continue;
       const a = Math.min(1, cov[i]*1.2);   // slight dot gain
       if (a > 0.02){
         lp[j]=col.r; lp[j+1]=col.g; lp[j+2]=col.b;
-        lp[j+3] = Math.round(Math.pow(a, 0.85) * mat.alpha);
+        lp[j+3] = Math.round(Math.min(255, Math.pow(a, 0.85) * mat.alpha * params.markStrength));
       }
     }
   } else {
@@ -313,7 +339,7 @@ function makeBurnLayer(engrave){
     for (let i=0, j=0; i<burn.length; i++, j+=4){
       if (burn[i]){
         lp[j]=col.r; lp[j+1]=col.g; lp[j+2]=col.b;
-        lp[j+3]=Math.max(140, Math.min(255, mat.alpha + (rnd()-0.5)*50));
+        lp[j+3]=Math.min(255, Math.max(140, mat.alpha + (rnd()-0.5)*50) * params.markStrength);
       }
     }
   }
@@ -616,28 +642,40 @@ $('btnBoardPreview').onclick = () => {
 function updateInfo(){
   const {W, H} = targetPx();
   $('pxInfo').textContent = `${W} × ${H} px`;
-  let t = `${W} × ${H} px  •  ${params.wmm} × ${params.hmm} mm @ ${params.dpi} DPI  •  ${params.algo}`;
+  $('interval').value = (25.4 / params.dpi).toFixed(4);
+  const title = $('algo').selectedOptions[0]?.textContent.split(' (')[0] || params.algo;
+  let t = `${W} × ${H} px • ${params.dpi} DPI • ${title}`;
   if (params.boardOn)
     t = `board ${params.boardW} × ${params.boardH} mm  •  image at ${Math.round(params.posX*10)/10}, ${Math.round(params.posY*10)/10} mm  •  ` + t;
   $('info').textContent = t;
 }
 
 /* ---------------- image loading ---------------- */
-function loadImage(src){
+let loadGeneration = 0;
+function loadImage(src, name = 'Test image'){
+  const id = ++loadGeneration;
   const img = new Image();
+  const release = () => { if (src.startsWith('blob:')) URL.revokeObjectURL(src); };
   img.onload = () => {
+    release();
+    if (id !== loadGeneration) return;
+    if (img.naturalWidth * img.naturalHeight > 40_000_000 || Math.max(img.naturalWidth, img.naturalHeight) > MAX_SIDE) {
+      reportError('Source exceeds 40 MP or 16,000 px per side. Open a smaller copy.');
+      return;
+    }
     state.original = img;
     state.crop = null;
+    state.appliedCrop = null;
+    state.circle = false;
+    $('cropCircle').checked = false;
     setSourceFromOriginal();
     exitCropMode();
-    // sensible default size: 100 mm wide
-    params.wmm = 100;
-    params.hmm = round1(100*state.aspect);
-    $('wmm').value = params.wmm;
-    $('hmm').value = params.hmm;
+    $('filename').textContent = name;
+    $('filename').title = name;
+    selectView('material');
     scheduleRender();
   };
-  img.onerror = () => alert('Could not load that image.');
+  img.onerror = () => { release(); if (id === loadGeneration) reportError('Could not open that image. Try PNG, JPEG or WebP.'); };
   img.src = src;
 }
 
@@ -657,9 +695,17 @@ function setSourceFromOriginal(circle){
     x.globalCompositeOperation='source-over';
   }
   state.source = c;
-  state.aspect = c.height/c.width;
+  state.prepared = null;
+  state.appliedCrop = state.crop && {...state.crop};
+  state.circle = !!circle;
+  document.dispatchEvent(new Event('lab-source-change'));
+  updateAspect();
+}
+function updateAspect(){
+  const {width, height} = state.source;
+  state.aspect = params.rotation % 180 ? width / height : height / width;
   if (params.lockAspect){
-    params.hmm = round1(params.wmm*state.aspect);
+    params.hmm = clamp(round1(params.wmm*state.aspect), 1, 2000);
     $('hmm').value = params.hmm;
   }
 }
@@ -669,7 +715,7 @@ const round1 = v => Math.round(v*10)/10;
 $('btnOpen').onclick = () => $('fileInput').click();
 $('fileInput').onchange = e => {
   const f = e.target.files[0];
-  if (f) loadImage(URL.createObjectURL(f));
+  if (f) loadImage(URL.createObjectURL(f), f.name);
   e.target.value = '';
 };
 const stage = $('stage');
@@ -681,11 +727,11 @@ const stage = $('stage');
 }));
 document.addEventListener('drop', e => {
   const f = [...e.dataTransfer.files].find(f => f.type.startsWith('image/'));
-  if (f) loadImage(URL.createObjectURL(f));
+  if (f) loadImage(URL.createObjectURL(f), f.name);
 });
 document.addEventListener('paste', e => {
   const it = [...e.clipboardData.items].find(i => i.type.startsWith('image/'));
-  if (it) loadImage(URL.createObjectURL(it.getAsFile()));
+  if (it) loadImage(URL.createObjectURL(it.getAsFile()), 'Pasted image');
 });
 
 /* test image: gradient sphere + bars + text — good for judging dithers */
@@ -715,10 +761,16 @@ $('btnSample').onclick = () => {
 const cropUI = {scale:1, drag:null};
 
 $('btnCrop').onclick = () => { if (state.original) enterCropMode(); };
-$('btnCropCancel').onclick = exitCropMode;
+$('btnCropCancel').onclick = () => {
+  state.crop = state.appliedCrop && {...state.appliedCrop};
+  $('cropCircle').checked = state.circle;
+  exitCropMode();
+  scheduleRender();
+};
 $('btnCropReset').onclick = () => {
   if (!state.original) return;
   state.crop = null;
+  $('cropCircle').checked = false;
   setSourceFromOriginal(false);
   exitCropMode();
   scheduleRender();
@@ -734,6 +786,7 @@ $('cropCircle').onchange = () => {
 
 function enterCropMode(){
   state.cropMode = true;
+  setExportState();
   $('boardWrap').style.display='none';
   $('dropMsg').style.display='none';
   $('cropActions').style.display='flex';
@@ -1082,27 +1135,15 @@ $('btnResetAdj').onclick = () => {
 };
 
 $('material').onchange = e => {
+  if (params.mode === 'legacy') { params.mode = 'manual'; $('recipeMode').value = 'manual'; }
   params.material = e.target.value;
   params.invert = MATERIALS[params.material].invert;
   $('invert').checked = params.invert;
   scheduleRender();
 };
-$('previewMat').onchange = e => {
-  params.previewMat = e.target.checked;
-  if (!params.previewMat && params.engrave){
-    params.engrave = false;
-    $('btnEngrave').classList.remove('primary');
-  }
-  drawPreview();
-};
+$('previewMat').onchange = e => selectView(e.target.checked ? 'material' : 'dots');
 $('btnEngrave').onclick = () => {
-  params.engrave = !params.engrave;
-  $('btnEngrave').classList.toggle('primary', params.engrave);
-  if (params.engrave && !params.previewMat){
-    params.previewMat = true;
-    $('previewMat').checked = true;
-  }
-  drawPreview();
+  selectView(params.view === 'material' ? 'materialDots' : 'material');
 };
 $('invert').onchange     = e => { params.invert = e.target.checked; scheduleRender(); };
 $('algo').onchange       = e => { params.algo = e.target.value; scheduleRender(); };
@@ -1110,20 +1151,20 @@ $('zoom').onchange       = e => setZoom(e.target.value === 'fit' ? 'fit' : parse
 $('lockAspect').onchange = e => { params.lockAspect = e.target.checked; };
 
 $('wmm').addEventListener('change', e => {
-  params.wmm = Math.max(1, parseFloat(e.target.value)||1);
+  params.wmm = clamp(parseFloat(e.target.value)||1, 1, 2000);
   e.target.value = params.wmm;
   if (params.lockAspect){
-    params.hmm = round1(params.wmm*state.aspect);
+    params.hmm = clamp(round1(params.wmm*state.aspect), 1, 2000);
     $('hmm').value = params.hmm;
   }
   clampPos(); syncPosInputs();
   scheduleRender();
 });
 $('hmm').addEventListener('change', e => {
-  params.hmm = Math.max(1, parseFloat(e.target.value)||1);
+  params.hmm = clamp(parseFloat(e.target.value)||1, 1, 2000);
   e.target.value = params.hmm;
   if (params.lockAspect && state.aspect > 0){
-    params.wmm = round1(params.hmm/state.aspect);
+    params.wmm = clamp(round1(params.hmm/state.aspect), 1, 2000);
     $('wmm').value = params.wmm;
   }
   clampPos(); syncPosInputs();
@@ -1138,8 +1179,9 @@ window.addEventListener('resize', applyZoom);
 
 /* ---------------- export ---------------- */
 $('btnExport').onclick = async () => {
-  if (!state.out) return;
+  if (!state.out || readyGeneration !== generation || state.cropMode) return;
   const {burn, mask, W, H} = state.out;
+  const {dpi, material, algo, wmm, hmm} = params;
   const c = document.createElement('canvas');
   c.width=W; c.height=H;
   const x = c.getContext('2d');
@@ -1151,11 +1193,12 @@ $('btnExport').onclick = async () => {
   }
   x.putImageData(img,0,0);
   const blob = await new Promise(r => c.toBlob(r, 'image/png'));
+  if (!blob) { reportError('PNG encoding failed. Try a smaller output.'); return; }
   const buf = new Uint8Array(await blob.arrayBuffer());
-  const withDpi = insertPngDpi(buf, params.dpi);
+  const withDpi = insertPngDpi(buf, dpi);
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([withDpi], {type:'image/png'}));
-  a.download = `dither_${params.algo}_${params.wmm}x${params.hmm}mm_${params.dpi}dpi.png`;
+  a.download = `engraving_${material}_${algo}_${wmm}x${hmm}mm_${dpi}dpi.png`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 };
@@ -1163,7 +1206,7 @@ $('btnExport').onclick = async () => {
 /* customer mockup: material + engraved-look burn, downsampled to a clean
    screen resolution — the smooth "how it will look" picture */
 $('btnMockup').onclick = () => {
-  if (!state.out) return;
+  if (!state.out || readyGeneration !== generation || state.cropMode) return;
   const c = contentPx();
   const MAX = 1600;
   const k = Math.min(1, MAX/Math.max(c.cw, c.ch));
@@ -1216,26 +1259,40 @@ function insertPngDpi(png, dpi){
   dv.setUint32(12, ppm);                    // y ppm
   chunk[16] = 1;                            // unit: metre
   dv.setUint32(17, crc32(chunk.subarray(4,17)));
-  const insertAt = 8 + 8 + 13 + 4;          // signature + IHDR chunk
-  const out = new Uint8Array(png.length + chunk.length);
-  out.set(png.subarray(0, insertAt), 0);
-  out.set(chunk, insertAt);
-  out.set(png.subarray(insertAt), insertAt + chunk.length);
+  const chunks = [png.subarray(0, 8)];
+  const header = new DataView(png.buffer, png.byteOffset, png.byteLength);
+  for (let offset = 8; offset + 12 <= png.length; ){
+    const next = offset + 12 + header.getUint32(offset);
+    const type = header.getUint32(offset + 4);
+    if (type !== 0x70485973) chunks.push(png.subarray(offset, next));
+    if (type === 0x49484452) chunks.push(chunk);
+    offset = next;
+  }
+  const out = new Uint8Array(chunks.reduce((sum, part) => sum + part.length, 0));
+  let offset = 0;
+  for (const part of chunks) { out.set(part, offset); offset += part.length; }
   return out;
 }
 
 /* ---------------- collapsible sidebar sections ---------------- */
-const SEC_KEY = 'ditherStudio.closedSections';
+const SEC_KEY = 'laserPhotoLab.closedSections';
 (function initSections(){
   const title = sec => sec.querySelector('h2').textContent;
   let closed = null;
   try { closed = JSON.parse(localStorage.getItem(SEC_KEY) || 'null'); } catch(e){}
   if (!Array.isArray(closed))
-    closed = ['Board / workpiece', 'Crop', 'Adjustments', 'Enhance (unsharp mask)'];
+    closed = ['Board / workpiece', 'Crop and orientation', 'Text', 'Advanced processing', 'Enhance (unsharp mask)', 'Dithering', 'Prepare image', 'Material simulation', 'Export options'];
   document.querySelectorAll('#sidebar .sec').forEach(sec => {
     if (closed.includes(title(sec))) sec.classList.add('closed');
-    sec.querySelector('h2').addEventListener('click', () => {
+    const heading = sec.querySelector('h2');
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = heading.textContent;
+    heading.replaceChildren(button);
+    button.setAttribute('aria-expanded', String(!sec.classList.contains('closed')));
+    button.addEventListener('click', () => {
       sec.classList.toggle('closed');
+      button.setAttribute('aria-expanded', String(!sec.classList.contains('closed')));
       const now = [...document.querySelectorAll('#sidebar .sec.closed')].map(title);
       try { localStorage.setItem(SEC_KEY, JSON.stringify(now)); } catch(e){}
     });

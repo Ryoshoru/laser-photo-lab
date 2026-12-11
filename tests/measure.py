@@ -12,7 +12,7 @@ from PIL import Image
 from scipy.ndimage import gaussian_filter
 
 
-def read_png(path, dpi=None):
+def read_rgba_png(path, dpi=None):
     raw = path.read_bytes()
     assert raw[:8] == b"\x89PNG\r\n\x1a\n"
     pos, resolutions = 8, []
@@ -31,8 +31,13 @@ def read_png(path, dpi=None):
     channel = rgba[:, :, 0]
     assert set(np.unique(channel)) <= {0, 255}, path
     assert np.all(rgba[:, :, 1] == channel) and np.all(rgba[:, :, 2] == channel), path
+    return rgba
+
+
+def read_png(path, dpi=None):
+    rgba = read_rgba_png(path, dpi)
     assert np.all(rgba[:, :, 3] == 255), path
-    return channel
+    return rgba[:, :, 0]
 
 
 def verify_files(root, upstream):
@@ -54,11 +59,13 @@ def verify_files(root, upstream):
         roi = strip[margin + 8:margin + patch - 8, x + 8:x + patch - 8]
         assert abs(100 * (roi == 0).mean() - density) < 2
     for name in ("slate", "wood"):
-        alpha = read_png(root / f"alpha-{name}.png", 101.6)
-        assert alpha.shape == (40, 120)
-        assert set(np.unique(alpha[:, 85:])) == {255}
-        assert set(np.unique(alpha[:, 3:37])) == {255 if name == "slate" else 0}
-        assert set(np.unique(alpha[:, 43:77])) == {0 if name == "slate" else 255}
+        rgba = read_rgba_png(root / f"alpha-{name}.png", 101.6)
+        assert rgba.shape == (40, 120, 4)
+        assert set(np.unique(rgba[:, :, 3])) == {0, 255}
+        assert np.all(rgba[:, 85:, 3] == 0)
+        assert np.all(rgba[:, :77, 3] == 255)
+        assert set(np.unique(rgba[:, 3:37, 0])) == {255 if name == "slate" else 0}
+        assert set(np.unique(rgba[:, 43:77, 0])) == {0 if name == "slate" else 255}
 
 
 def analyze(root, source, regions, reference):

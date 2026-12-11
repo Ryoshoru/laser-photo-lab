@@ -1,7 +1,8 @@
 "use strict";
 
-const SETTINGS_KEY = 'laserPhotoLab.recipe.v2';
-const PREVIOUS_SETTINGS_KEY = 'laserPhotoLab.recipe.v1';
+const SETTINGS_KEY = 'laserPhotoLab.recipe.v3';
+const PREVIOUS_SETTINGS_KEY = 'laserPhotoLab.recipe.v2';
+const LEGACY_SETTINGS_KEY = 'laserPhotoLab.recipe.v1';
 
 function recipeSnapshot(){
   return validateRecipe({version: 1, ...params}, MATERIALS);
@@ -276,12 +277,13 @@ scaleControl.onchange = () => {
 
 try {
   const stored = localStorage.getItem(SETTINGS_KEY);
-  const saved = stored ?? localStorage.getItem(PREVIOUS_SETTINGS_KEY);
+  const saved = stored ?? localStorage.getItem(PREVIOUS_SETTINGS_KEY) ?? localStorage.getItem(LEGACY_SETTINGS_KEY);
   if (saved) {
     const recipe = validateRecipe(JSON.parse(saved), MATERIALS);
-    if (!stored && recipe.mode === 'preset' && CONTENT_PROFILES[recipe.content].name) {
-      const {material, content, invert} = recipe;
+    const {material, content, invert, mode} = recipe;
+    if (!stored && mode === 'preset' && (content === DEFAULT_CONTENT || CONTENT_PROFILES[content].name)) {
       const defaults = processingDefaults(material, content, MATERIALS[material].invert);
+      if (content === DEFAULT_CONTENT) defaults.detail = 150; // v0.2.0 Photo default
       if (Object.entries(defaults).every(([key, value]) => recipe[key] === value)) {
         Object.assign(recipe, processingDefaults(material, DEFAULT_CONTENT, invert), {content: DEFAULT_CONTENT});
       }

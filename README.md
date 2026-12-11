@@ -17,7 +17,7 @@ Open a downloaded HTML file directly in a modern browser. [Release notes and all
 2. **Set up the engraving.** Choose the material, finished dimensions, and machine profile. **Photo** is the default for portraits, pets, and scenery. Choose **Graphics** to turn off sharpening for logos and illustrations.
 3. **Review and export.** Inspect the **Material**, **Dots**, or **Compare** view. Use **Engraving PNG** for the final bitmap. The floating **More** menu also offers 1-bit BMP and a material mockup JPG.
 
-Engraving PNG and BMP use black for laser marks and white for areas the laser skips. Check the image size and polarity in your engraving software. [LightBurn Pass-Through reference](https://docs.lightburnsoftware.com/latest/Reference/CutSettingsEditor/ImageMode/#pass-through)
+Engraving PNG preserves transparent cutout and crop areas. Black encodes laser marks. White and transparent pixels encode unmarked areas. The 1-bit BMP uses black and white. Check the image size and polarity in your engraving software. [LightBurn Pass-Through reference](https://docs.lightburnsoftware.com/latest/Reference/CutSettingsEditor/ImageMode/#pass-through)
 
 Use **Advanced** to access tone, sharpening, dithering, resolution, calibration, text, and workpiece controls. Adjust **UI Scale** in the header to make the editor easier to read.
 
@@ -44,7 +44,7 @@ Use **Advanced** to access tone, sharpening, dithering, resolution, calibration,
 | Native 2× upscale | NomosUni SPAN for photos and Clark Swin2SR for text and defined edges |
 | Native 4× upscale | Real-ESRGAN General with two denoising strengths |
 
-Select the models to compare, choose **Run selected**, then use **Use this result** to apply a candidate. **Download upscaled PNG** saves the selected result at its native model resolution, including transparency. Engraving exports use your job's size and DPI.
+Select the models to compare, choose **Run selected**, then use **Use this result** to apply a candidate. Applying an upscale returns you to the engraving workspace. Reopen **Upscale image** to download the applied result at its native resolution, including transparency. Engraving exports use your job's size and DPI.
 
 The hosted AI editor also offers **InSPyReNet** as a roughly 395 MB download on first use. For the offline editor, use **Browse more models** to find its exact ONNX download and import it. The model library lists usage terms for each model, and **Commercial use only** is enabled by default. **Advanced → Compute and diagnostics** can check WebGPU and run a device self-test. Auto can fall back to WASM. [Model sources and notices](ASSETS.md) · [Tested hardware and backends](TEST_REPORT.md#ai-runs-and-compatibility)
 

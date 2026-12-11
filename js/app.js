@@ -1179,7 +1179,8 @@ $('btnExport').onclick = async () => {
   const img = x.createImageData(W,H);
   const p = img.data;
   for (let i=0, j=0; i<burn.length; i++, j+=4){
-    const v = (mask[i] && burn[i]) ? 0 : 255;   // black = laser fires
+    if (!mask[i]) continue;   // Outside the cutout or crop remains transparent.
+    const v = burn[i] ? 0 : 255;   // black = laser fires
     p[j]=v; p[j+1]=v; p[j+2]=v; p[j+3]=255;
   }
   x.putImageData(img,0,0);

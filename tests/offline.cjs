@@ -204,11 +204,22 @@ async function coreChecks(page){
 }
 
 async function presetChecks(page){
+  for (const [earlierDetail,expectedDetail] of [[150,165],[142,142]]) {
+    await page.evaluate(detail => {
+      const earlier = {...recipeSnapshot(), material:'slate', content:'photo', mode:'preset',
+        ...processingDefaults('slate','photo',true), detail, wmm:180, hmm:186.9, dpi:201};
+      localStorage.removeItem(SETTINGS_KEY);
+      localStorage.setItem(PREVIOUS_SETTINGS_KEY, JSON.stringify(earlier));
+    },earlierDetail);
+    await page.reload();
+    assert.equal(await page.locator('#detailN').inputValue(),String(expectedDetail));
+  }
   await page.evaluate(() => {
     const earlier = {...recipeSnapshot(), material:'slate', content:'people', mode:'preset',
       ...processingDefaults('slate','people',true), wmm:180, hmm:186.9, dpi:201, rotation:0};
     localStorage.removeItem(SETTINGS_KEY);
-    localStorage.setItem(PREVIOUS_SETTINGS_KEY, JSON.stringify(earlier));
+    localStorage.removeItem(PREVIOUS_SETTINGS_KEY);
+    localStorage.setItem(LEGACY_SETTINGS_KEY, JSON.stringify(earlier));
   });
   await page.reload();
   await openImage(page,fixture('astronaut.png'));
@@ -219,12 +230,12 @@ async function presetChecks(page){
   const dimensions = () => page.evaluate(() => [params.wmm,params.hmm,params.dpi,params.spotMm,params.mirror,params.rotation]);
   const startingDimensions = await dimensions();
   const adjustments = () => page.evaluate(() => [params.content,params.detail,params.gamma,params.usRadius,params.usAmount]);
-  assert.deepEqual(await adjustments(),['photo',150,1.02,16,200]);
+  assert.deepEqual(await adjustments(),['photo',165,1.02,16,200]);
 
   await page.locator('.profile-option').filter({hasText:'Graphics'}).click();
   assert.deepEqual(await adjustments(),['graphics',0,1,0,0]);
   await page.locator('.profile-option').filter({hasText:'Photo'}).click();
-  assert.deepEqual(await adjustments(),['photo',150,1.02,16,200]);
+  assert.deepEqual(await adjustments(),['photo',165,1.02,16,200]);
   assert.deepEqual(await dimensions(),startingDimensions);
   const brightness = page.locator('#brightnessN');
   await brightness.fill('7');
@@ -252,7 +263,7 @@ async function presetChecks(page){
   assert.equal(await page.locator('#detailN').inputValue(),'0');
   await page.selectOption('#recipeMode','preset');
   await page.locator('.profile-option').filter({hasText:'Photo'}).click();
-  assert.deepEqual(await adjustments(),['photo',150,1.02,16,200]);
+  assert.deepEqual(await adjustments(),['photo',165,1.02,16,200]);
 
   const earlier = await page.evaluate(() => ({...recipeSnapshot(), content:'people',
     ...processingDefaults('wood','people',false)}));
@@ -265,7 +276,7 @@ async function presetChecks(page){
   assert.deepEqual(await adjustments(),['people',61,1.02,0,0]);
   await expose(page,'recipeMode');
   await page.locator('#btnResetAdj').click();
-  assert.deepEqual(await adjustments(),['photo',150,1.02,16,200]);
+  assert.deepEqual(await adjustments(),['photo',165,1.02,16,200]);
   assert.ok(await page.locator('#savedContentProfile').isHidden());
 
   // A calibration curve supersedes the reference tone mapping.
@@ -284,10 +295,10 @@ async function presetChecks(page){
   assert.equal(JSON.parse(saved).mode,'preset');
   await page.selectOption('#material','slate');
   await page.locator('#recipeInput').setInputFiles(path.join(config.output,'wood-preset-recipe.json'));
-  await page.waitForFunction(()=>$('material').value==='wood' && $('detailN').value==='150');
+  await page.waitForFunction(()=>$('material').value==='wood' && $('detailN').value==='165');
   await page.reload();
   assert.equal(await page.locator('#material').inputValue(),'wood');
-  assert.equal(await page.locator('#detailN').inputValue(),'150');
+  assert.equal(await page.locator('#detailN').inputValue(),'165');
   assert.equal(await page.locator('#machineProfile').inputValue(),'282');
 }
 
@@ -449,9 +460,13 @@ async function aiChecks(page){
   await page.screenshot({path:path.join(config.output,'compare-upscale-2x.png')});
   await page.locator('#aiResults [data-model=clark2]').click();
   await page.locator('#aiApply').click();
+  await page.locator('#prepareDialog').waitFor({state:'hidden',timeout:3000});
+  assert.equal(await page.locator('#upscaleSummary').innerText(),'2× upscaling applied');
   await waitRender(page);
   assert.deepEqual(await page.evaluate(()=>targetPx()),targetBefore);
-  assert.equal(await page.evaluate(()=>state.aiProvenance[0].scale),2);
+  assert.deepEqual(await page.evaluate(()=>[state.aiProvenance[0].id,state.aiProvenance[0].scale]),['clark2',2]);
+  await page.locator('#btnUpscale').click();
+  assert.equal(await page.locator('#aiApply').innerText(),'Applied to engraving');
   const twoX = await download(page,'#aiSaveCutout','upscaled-2x.png');
   assert.deepEqual([twoX.readUInt32BE(16),twoX.readUInt32BE(20)],[322,258]);
   await page.locator('#aiUndo').click();
@@ -481,7 +496,10 @@ async function aiChecks(page){
   });
   assert.equal(seam.alpha,0);
   await page.getByRole('button',{name:'Use this result'}).first().click();
+  await page.locator('#prepareDialog').waitFor({state:'hidden',timeout:3000});
+  assert.equal(await page.locator('#upscaleSummary').innerText(),'4× upscaling applied');
   await waitRender(page);
+  await page.locator('#btnUpscale').click();
   await page.locator('#aiUndo').click();
   assert.equal(await page.evaluate(()=>state.prepared),null);
   await page.locator('#aiRun').click();

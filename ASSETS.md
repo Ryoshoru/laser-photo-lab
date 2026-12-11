@@ -4,11 +4,13 @@ Laser Photo Lab 0.1 is an independent fork of Laser Dither Studio by Ben Adam.
 Upstream revision c722582e87486e164851339181afd3523f7f04f5.
 Original and modified application code distributed under the enclosed MIT license.
 The built-in test image is drawn by the app. No user photos or Imag-R assets are bundled.
-The photographic wood and slate simulations use modified CC0 textures by Poly Haven.
-See https://polyhaven.com/a/fine_grained_wood and https://polyhaven.com/a/slate_floor_02.
-The slate texture is cropped within a single tile and tone-adjusted. The wood texture
-is rotated and tone-adjusted. Additional wood profiles share the base wood processor
-and use preview tints. All material response and spot settings are provisional.
+The photographic wood and slate simulations use modified CC0 textures from Poly Haven.
+The slate preview uses the diffuse and normal maps from Charlotte Baglioni's
+[Stone Tiles 02](https://polyhaven.com/a/stone_tiles_02). The texture is cropped
+inside one slab and lit at a shallow angle to show the grain. The
+[fine-grained wood texture](https://polyhaven.com/a/fine_grained_wood) is rotated
+and tone-adjusted. Additional wood profiles share the base wood processor and
+use preview tints. All material response and spot settings are provisional.
 AI edition software and weights carry their own notices and terms, reproduced below.
 
 ## Native 2× model credits

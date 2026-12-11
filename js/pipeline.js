@@ -50,7 +50,7 @@ function processingDefaults(material, content, invert, mode = 'preset') {
   if (mode !== 'preset') return defaults;
   const surface = MATERIAL_PRESETS[material], subject = CONTENT_PROFILES[content];
   if (content === DEFAULT_CONTENT) {
-    return {...defaults, detail: 150, gamma: 1.02, usRadius: 16, usAmount: surface.photoAmount ?? 200};
+    return {...defaults, detail: 165, gamma: 1.02, usRadius: 16, usAmount: surface.photoAmount ?? 200};
   }
   return {...defaults, contrast: surface.contrast + subject.contrast, gamma: subject.gamma,
     detail: Math.round(surface.detail * subject.detailScale)};

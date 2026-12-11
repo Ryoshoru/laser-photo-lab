@@ -71,9 +71,10 @@ The matched portrait comparison used the 1425 × 1480 upscaled source and the 14
 | Imag-R reference | 38.04% | Reference | 10.38 pp |
 | Previous Slate / People preset | 38.03% | 5.65 pp | 4.34 pp |
 | First tuned recipe | 37.88% | 1.69 pp | 9.81 pp |
-| Default Photo | 37.86% | 1.51 pp | 10.18 pp |
+| Default Photo v0.2.0 | 37.86% | 1.51 pp | 10.18 pp |
+| Default Photo v0.2.1 | 37.87% | 1.54 pp | 10.35 pp |
 
-Coverage error is the mean absolute difference between smoothed binary mark maps inside the opaque subject, excluding the boundary. Facial detail contrast is the RMS difference of the two smoothed maps measured within each export's face crop. The matched portrait was used for tuning. Dot placement and fine texture still vary.
+Coverage error is the mean absolute difference between smoothed binary mark maps inside the opaque subject, excluding the boundary. Facial detail contrast is the RMS difference of the two smoothed maps measured within each export's face crop. The matched portrait was used for tuning. Dot placement and fine texture still vary. Version 0.2.1 raises Detail from 150 to 165. Its chart patch errors at levels 32–224 are at most 0.89 percentage points across the wood, slate, and glass exports.
 
 | Chart export | Max midtone patch error, gray 32–224 | Local mark coverage error, σ = 3 px | Noise after σ = 2 px smoothing |
 | --- | ---: | ---: | ---: |

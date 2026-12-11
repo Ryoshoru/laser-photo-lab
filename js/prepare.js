@@ -294,6 +294,7 @@ function applyCandidate(candidate){
   applyStages();
   aiStatus(task === 'remove' ? 'Cutout applied to the engraving.' : 'Upscaling applied to the engraving.');
   updateReview();
+  if (task === 'upscale') $('prepareDialog').close();
 }
 
 function applyStages(){

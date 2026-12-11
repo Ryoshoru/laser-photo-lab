@@ -37,7 +37,7 @@ if (aiDir) {
   ];
   notice.push(...manifest.notices.map(file => load(file).toString('utf8')));
   html = html.replace('<!-- AI-PANEL -->', () => read('ai/panel.html') + '\n' +
-    assets.join('\n') + '\n<script src="js/prepare.js"></script>');
+    assets.join('\n') + '\n<script src="js/aipreview.js"></script>\n<script src="js/prepare.js"></script>');
 } else {
   html = html.replace('<!-- AI-PANEL -->', '');
 }

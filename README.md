@@ -1,4 +1,4 @@
-# Laser Photo Lab 0.1.0
+# Laser Photo Lab
 
 Laser Photo Lab is a material-first photo preparation app for laser engraving. It is an independent fork of [Laser Dither Studio](https://github.com/laperiut/dither-studio) at revision `c722582e87486e164851339181afd3523f7f04f5`. Open either portable HTML file directly in a modern browser. Both work from disk with no network connection. Photo processing and AI inference run on the device.
 
@@ -9,22 +9,26 @@ Laser Photo Lab is a material-first photo preparation app for laser engraving. I
 | Area | Changes from Laser Dither Studio |
 | --- | --- |
 | Photo preparation | Material-aware automatic tone and detail processing, plus profiles for people, landscapes, animals, and line art. Manual controls remain available, with a legacy slate portrait preset for the reference settings. |
-| Engraving setup | A 201 DPI CO₂ reference, interchangeable DPI and line-interval controls, reusable JSON recipes, and a density test strip for building material response curves. |
+| Engraving setup | A guided three-step workflow with optional advanced controls, reusable machine profiles, a 201 DPI CO₂ reference, and a density test strip for building material response curves. |
 | Preview and export | Original, grayscale, dot, and material views with side-by-side comparison. Engraving PNG, 1-bit BMP, and JPG mockups share the same engraving mask. You can adjust the mockup appearance independently. |
-| Optional AI edition | Background removal and 4× upscaling run locally. Compare model results before applying them, undo each stage, and import supported ONNX models. |
+| Optional AI edition | Background removal and 4× upscaling run locally. Compare model results with synchronized zoom and selectable contrast backgrounds, undo each stage, and import optional ONNX models. |
 | Validation | Offline browser tests and comparison against measured CO₂ V2 exports. The legacy slate recipe reproduced the upstream test fixture pixel for pixel at 201 DPI. |
 
 The fork retains the upstream dither algorithms, cropping, and board placement. See the [test report](TEST_REPORT.md) for model compatibility, digital benchmark results, and pending machine validation.
 
 ## Quick start
 
-1. Open a photo, drop it on the workspace, paste it, or use **Try sample**.
-2. Select **Black slate** for a light-marking surface or a wood profile for dark marks. Leave **Image profile** on **Automatic** for general photos. **People** uses gentler fine detail. **Landscape** and **Animals** bring out texture. **Graphics / line art** avoids the automatic photo enhancement.
-3. Set width or height and DPI. The resolution selector includes the 201 DPI CO₂ reference and the upstream 254 DPI default. DPI and line interval describe the same grid. Changing material preserves your dimensions and resolution.
-4. Review **Material**, **Dots**, **Grayscale**, **Original**, or **Compare**. The material simulation, raw dot view, and JPG mockup use the engraving mask. Spot size, color, strength and texture controls affect the simulation.
-5. Choose **Export engraving PNG**. In LightBurn, import the file, check its dimensions and polarity, then select **Pass-Through** so LightBurn uses the prepared raster. The JPG under **Export options** is a customer mockup. Board position affects the JPG. Operator-confirmed material and machine settings remain in LightBurn. [LightBurn Image Mode reference](https://docs.lightburnsoftware.com/latest/Reference/CutSettingsEditor/ImageMode/#pass-through)
+1. **Prepare the photo.** Open, drop, or paste a photo. Crop and orient it, then use **Remove background** in the AI edition if you want a cutout.
+2. **Set up the engraving.** Choose the material and image profile. Enter the finished dimensions and select your machine profile.
+3. **Review and export.** Inspect the material preview or switch to **Dots** to see the engraving mask. In the AI edition, use **Upscale image** here if the source is small for your chosen dimensions. Export the engraving PNG and check its size and polarity in LightBurn before enabling **Pass-Through**. [LightBurn Image Mode reference](https://docs.lightburnsoftware.com/latest/Reference/CutSettingsEditor/ImageMode/#pass-through)
+
+Use **Advanced** to show processing adjustments, dither algorithms, calibration, text and workpiece controls, and additional exporters.
 
 Engraving PNG and 1-bit BMP encode black as laser on and white as laser off. A 1424 × 1479 export at 201 DPI has a physical size of about 179.95 × 186.90 mm. PNG pixels-per-metre rounding represents approximately 200.99 DPI when decoded. The output caps are 32 MP and 16,000 px per side.
+
+## Machine profiles
+
+Under **Machine profile → Manage**, save a named resolution and estimated preview spot size. Apply that profile to another job or export its JSON and import it on another device. Applying a profile leaves the job dimensions, material, and image adjustments intact. The equivalent line interval is calculated from DPI. The spot size is used in the material preview. For material curves, image adjustments, and job dimensions, use the separate recipe JSON under **Advanced → Export options**.
 
 ## Slate reference and recipes
 
@@ -45,7 +49,9 @@ The **Density test strip** exports nine known mark-density patches at the curren
 
 ## Optional offline AI edition
 
-Open `laser-photo-lab-ai.html`, load a photo, then expand **Prepare image**. Both AI operations start off. **Run** applies a selected result. **Compare** queues the selected eligible models one at a time and shows the original or conventional resize beside their results. Use **Mask** to inspect matte edges and **Material** to compare renders derived from the exact candidate engraving grids up to 8.5 MP. Choose **Use this result** to commit a candidate. **Undo last stage** or **Restore original** lets you roll back without replacing your original. You can export the prepared image as an RGBA PNG.
+Open `laser-photo-lab-ai.html` and choose **Remove background** under **Prepare the photo**. Run the automatic option or choose **Compare models**. Inspect the result beside the original, zoom into the edges, and switch between checkerboard, white, and black backgrounds. Drag zoomed previews to pan both together. Choose **Use this result** to apply a candidate to the engraving. The same review controls are available for **Upscale image** under **Review & export**.
+
+**Advanced → Processing options** exposes model selection, comparison choices, compute settings, and device checks. The advanced preview tools include the alpha mask, material simulation, and matte adjustments. **Undo last stage** or **Restore original** lets you roll back without replacing your original. You can export the prepared image as an RGBA PNG.
 
 The included MODNet and U²-Net-p models serve portrait and general removal. The two Real-ESRGAN General variants provide 4× neural enlargement with different noise treatment. Automatic skips neural upscaling up to 1.15× and shows the requested enlargement against the current physical output. For modest enlargement the included native 4× result is reduced to the final target. Above 4×, the app continues with a clearly displayed scale notice. The standard raster export always uses your chosen size and DPI.
 
@@ -53,7 +59,7 @@ The preferred order is removal followed by upscale. Reapplying removal invalidat
 
 ### Model import and device check
 
-Open **Models and device**. Choose the exact model/build, follow its source and terms link if you need to obtain the artifact, and import the corresponding single-file ONNX from disk. Files are held for the session. Re-import them after reopening the HTML. The model manager checks the expected file size and publisher or measured SHA-256 where available, and validates graph signatures before processing. For gated RMBG 2.0 the publisher does not expose a checksum in the unauthenticated file listing. The app records the local hash and checks the graph at load time.
+Expand **Import a model**. Choose an optional model/build, follow its source and terms link if you need to obtain the artifact, and import the corresponding single-file ONNX from disk. Bundled models are ready to use from the editor. Files are held for the session. Re-import them after reopening the HTML. The model manager checks the expected file size and publisher or measured SHA-256 where available, and validates graph signatures before processing. For gated RMBG 2.0 the publisher does not expose a checksum in the unauthenticated file listing. The app records the local hash and checks the graph at load time.
 
 **Commercial use only** is the default. BRIA weights and the BEN3 public generator are separate optional imports with rights acknowledgement. Confirm the rights for your intended use before importing. If commercial rights apply, confirm them separately. The BRIA and DINOv3 terms are available from the model manager. There are no embedded restricted weights or automatic model downloads. [BRIA RMBG 1.4](https://huggingface.co/briaai/RMBG-1.4) · [BRIA RMBG 2.0](https://huggingface.co/briaai/RMBG-2.0) · [BEN3](https://huggingface.co/PramaLLC/BEN3) · [DINOv3 terms](https://github.com/facebookresearch/dinov3/blob/main/LICENSE.md)
 

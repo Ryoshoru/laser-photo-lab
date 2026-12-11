@@ -38,8 +38,7 @@ function updateRecipeInfo(){
   const custom = params.mode !== 'legacy' && params.materialCurves[params.material];
   $('polarity').textContent = tone + (custom ? ' · custom response curve' : ' · provisional profile');
   $('markColor').value = params.markColor || MATERIALS[params.material].burn;
-  const dpi = String(params.dpi);
-  $('machineProfile').value = [...$('machineProfile').options].some(o => o.value === dpi) ? dpi : '';
+  syncMachineProfile();
 }
 
 function selectView(view){
@@ -75,6 +74,7 @@ function downloadBlob(blob, filename){
 function storeRecipe(){
   updateRecipeInfo();
   try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(recipeSnapshot())); } catch {}
+  storeMachineProfiles();
 }
 
 bindSlider('detail');
@@ -109,11 +109,6 @@ $('btnRotate').onclick = () => {
   storeRecipe();
   scheduleRender();
 };
-$('machineProfile').onchange = e => {
-  if (!e.target.value) return;
-  $('dpi').value = e.target.value;
-  $('dpi').dispatchEvent(new Event('change'));
-};
 $('interval').onchange = e => {
   const interval = e.target.valueAsNumber;
   if (interval > 0) params.dpi = clamp(25.4 / interval, 10, 1200);
@@ -123,7 +118,7 @@ $('interval').onchange = e => {
 };
 $('spotMm').onchange = e => {
   params.spotMm = clamp(e.target.valueAsNumber || 0.26, 0.04, 1);
-  e.target.value = params.spotMm;
+  storeRecipe();
   drawPreview();
 };
 
@@ -182,6 +177,22 @@ for (const id of ['material', 'contentProfile', 'recipeMode', 'mirror', 'lockAsp
   'dpi', 'interval', 'invert', 'algo', 'btnResetAdj', ...['detail', 'brightness', 'contrast', 'gamma', 'usRadius', 'usAmount'].flatMap(id => [id, id + 'N'])]){
   $(id).addEventListener(id === 'btnResetAdj' ? 'click' : 'change', storeRecipe);
 }
+
+const ADVANCED_KEY = 'laserPhotoLab.advanced';
+function setAdvancedMode(enabled) {
+  document.body.classList.toggle('show-advanced', enabled);
+  $('advancedMode').setAttribute('aria-pressed', String(enabled));
+  $('aiAdvanced')?.setAttribute('aria-pressed', String(enabled));
+  document.dispatchEvent(new Event('lab-advanced-change'));
+  if (!enabled && params.view === 'enhanced') selectView('material');
+}
+
+try { setAdvancedMode(localStorage.getItem(ADVANCED_KEY) === 'true'); } catch {}
+$('advancedMode').onclick = () => {
+  const enabled = !document.body.classList.contains('show-advanced');
+  setAdvancedMode(enabled);
+  try { localStorage.setItem(ADVANCED_KEY, String(enabled)); } catch {}
+};
 
 try {
   const saved = localStorage.getItem(SETTINGS_KEY);

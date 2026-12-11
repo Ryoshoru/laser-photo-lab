@@ -15,13 +15,38 @@
   <input type="file" id="fileInput" accept="image/*" hidden>
   <span id="filename" class="hint">No image loaded</span>
   <span class="tag">Offline</span>
+  <button id="advancedMode" aria-pressed="false">Advanced</button>
   <button id="btnExportTop" class="primary" disabled>Export engraving PNG</button>
 </header>
 
 <main>
   <aside id="sidebar" aria-label="Engraving settings">
-    <div class="sec">
-      <h2>Material</h2>
+    <section class="workflow-step" aria-labelledby="prepareStep">
+      <h2 id="prepareStep"><span>1</span> Prepare the photo</h2>
+      <div class="sec">
+        <h2>Crop and orientation</h2>
+        <div class="btnrow">
+          <button id="btnCrop">Crop image</button>
+          <button id="btnCropReset" class="warn">Reset crop</button>
+        </div>
+        <label class="check"><input type="checkbox" id="cropCircle"> Circle crop</label>
+        <label class="check"><input type="checkbox" id="mirror"> Mirror horizontally</label>
+        <div class="btnrow"><button id="btnRotate">Rotate 90°</button></div>
+        <div class="btnrow" id="cropActions" style="display:none">
+          <button id="btnCropApply" class="primary">Apply crop</button>
+          <button id="btnCropCancel">Cancel</button>
+        </div>
+      </div>
+
+      <div id="cutoutControls" hidden>
+        <button id="btnPrepare" class="step-action" disabled>Remove background</button>
+        <p class="hint" id="aiSummary" hidden></p>
+      </div>
+    </section>
+
+    <section class="workflow-step" aria-labelledby="engravingStep">
+      <h2 id="engravingStep"><span>2</span> Set up the engraving</h2>
+      <label for="material" class="field-label">Material</label>
       <select id="material" aria-label="Material">
         <option value="wood">Wood</option>
         <option value="slate">Black slate</option>
@@ -36,8 +61,8 @@
         <option value="alu">Anodized aluminium</option>
         <option value="tile">White tile (Norton method)</option>
       </select>
-      <div id="materialSwatch" aria-hidden="true"></div>
-      <p class="hint" id="polarity"></p>
+      <div id="materialSwatch" class="advanced-only" aria-hidden="true"></div>
+      <p class="hint advanced-only" id="polarity"></p>
       <label for="contentProfile" class="field-label">Image profile</label>
       <select id="contentProfile">
         <option value="automatic">Automatic</option>
@@ -46,49 +71,43 @@
         <option value="animals">Animals</option>
         <option value="graphics">Graphics / line art</option>
       </select>
-    </div>
 
-    <div class="sec">
-      <h2>Size &amp; DPI</h2>
-      <div class="row"><label for="wmm">Width (mm)</label><input type="number" id="wmm" min="1" max="2000" step="0.5" value="100"><span class="grow"></span></div>
-      <div class="row"><label for="hmm">Height (mm)</label><input type="number" id="hmm" min="1" max="2000" step="0.5" value="100"><span class="grow"></span></div>
-      <label class="check"><input type="checkbox" id="lockAspect" checked> Lock aspect ratio</label>
-      <div class="row">
-        <label for="dpi">DPI</label>
-        <input type="number" id="dpi" min="10" max="1200" step="1" value="254" style="width:90px">
-        <span class="grow hint" id="pxInfo"></span>
+      <div class="dimension-fields">
+        <label for="wmm">Width (mm)<input type="number" id="wmm" min="1" max="2000" step="0.5" value="100"></label>
+        <label for="hmm">Height (mm)<input type="number" id="hmm" min="1" max="2000" step="0.5" value="100"></label>
       </div>
-      <div class="row"><label for="interval">Interval (mm)</label><input id="interval" type="number" step="0.0001" min="0.0212" max="2.54" value="0.1"></div>
-      <label for="machineProfile" class="field-label">Resolution preset</label>
-      <select id="machineProfile">
-        <option value="">Custom</option><option value="201">CO₂ reference · 201 DPI</option>
-        <option value="254" selected>General · 254 DPI</option><option value="282">282 DPI</option>
-        <option value="423">423 DPI</option><option value="508">508 DPI</option>
-      </select>
-    </div>
+      <label class="check"><input type="checkbox" id="lockAspect" checked> Lock proportions</label>
 
-    <div class="sec">
-      <h2>Prepare image</h2>
-      <p class="hint" id="aiSummary">AI preprocessing off</p>
-      <div class="btnrow"><button id="btnPrepare">Background removal and upscale</button></div>
-    </div>
+      <label for="machineProfile" class="field-label">Machine profile</label>
+      <div class="profile-picker">
+        <select id="machineProfile">
+          <option value="">Custom</option><option value="254" selected>General · 254 DPI</option>
+          <option value="201">CO₂ reference · 201 DPI</option><option value="282">282 DPI</option>
+          <option value="423">423 DPI</option><option value="508">508 DPI</option>
+        </select>
+        <button type="button" id="btnManageProfiles">Manage</button>
+      </div>
+      <p id="machineReadout" class="hint"></p>
+      <div class="advanced-only">
+        <div class="row"><label for="dpi">DPI</label><input id="dpi" type="number" min="10" max="1200" step="any" value="254"></div>
+        <div class="row"><label for="interval">Interval (mm)</label><input id="interval" type="number" step="0.0001" min="0.0212" max="2.54" value="0.1"></div>
+      </div>
+    </section>
 
-    <div class="sec">
-      <h2>Crop and orientation</h2>
+    <section class="workflow-step" aria-labelledby="reviewStep">
+      <h2 id="reviewStep"><span>3</span> Review &amp; export</h2>
+      <div id="upscaleControls" hidden>
+        <button id="btnUpscale" class="step-action" disabled>Upscale image</button>
+        <p class="hint" id="upscaleSummary">Optional for small photos</p>
+      </div>
+      <p id="pxInfo" class="hint"></p>
       <div class="btnrow">
-        <button id="btnCrop">Crop image</button>
-        <button id="btnCropReset" class="warn">Reset crop</button>
+        <button id="btnExport" disabled>Engraving PNG</button>
+        <button id="btnMockup" disabled>Mockup JPG</button>
       </div>
-      <label class="check"><input type="checkbox" id="cropCircle"> Circle crop</label>
-      <label class="check"><input type="checkbox" id="mirror"> Mirror horizontally</label>
-      <div class="btnrow"><button id="btnRotate">Rotate 90°</button></div>
-      <div class="btnrow" id="cropActions" style="display:none">
-        <button id="btnCropApply" class="primary">Apply crop</button>
-        <button id="btnCropCancel">Cancel</button>
-      </div>
-    </div>
+    </section>
 
-    <div class="sec">
+    <div class="sec advanced-only">
       <h2>Board / workpiece</h2>
       <label class="check"><input type="checkbox" id="boardOn"> Show board</label>
       <div id="boardCtl" style="display:none">
@@ -104,7 +123,7 @@
       </div>
     </div>
 
-    <div class="sec">
+    <div class="sec advanced-only">
       <h2>Text</h2>
       <div class="btnrow">
         <button id="btnAddText" class="primary">Add text</button>
@@ -141,7 +160,7 @@
       <div class="hint">Drag text on the preview to position it. Text is stamped solid after dithering so it stays crisp in the exported PNG.</div>
     </div>
 
-    <div class="sec">
+    <div class="sec advanced-only">
       <h2>Advanced processing</h2>
       <label for="recipeMode" class="field-label">Processing mode</label>
       <select id="recipeMode">
@@ -158,13 +177,13 @@
       <div class="btnrow"><button id="btnResetAdj">Reset adjustments</button></div>
     </div>
 
-    <div class="sec">
+    <div class="sec advanced-only">
       <h2>Enhance (unsharp mask)</h2>
       <div class="sliderRow"><label for="usRadius">Radius</label><input type="range" id="usRadius" min="0" max="60" step="1" value="0"><input type="number" id="usRadiusN" aria-label="usRadius value" min="0" max="60" step="1" value="0"></div>
       <div class="sliderRow"><label for="usAmount">Amount</label><input type="range" id="usAmount" min="0" max="1500" step="5" value="0"><input type="number" id="usAmountN" aria-label="usAmount value" min="0" max="1500" step="1" value="0"></div>
     </div>
 
-    <div class="sec">
+    <div class="sec advanced-only">
       <h2>Dithering</h2>
       <select id="algo">
         <option value="jarvis" selected>Jarvis&ndash;Judice&ndash;Ninke (smooth photo)</option>
@@ -181,7 +200,7 @@
         <option value="threshold">Threshold 50% (no dither)</option>
       </select>
     </div>
-    <div class="sec">
+    <div class="sec advanced-only">
       <h2>Material simulation</h2>
       <div class="row"><label for="spotMm">Est. spot (mm)</label><input type="number" id="spotMm" min="0.04" max="1" step="0.01" value="0.26"></div>
       <div class="row"><label for="markStrength">Mark strength</label><input id="markStrength" type="number" step="0.05" min="0.1" max="1.5" value="1"></div>
@@ -190,12 +209,8 @@
       <label class="check"><input id="textureRotate" type="checkbox"> Rotate texture 90°</label>
     </div>
 
-    <div class="sec">
+    <div class="sec advanced-only">
       <h2>Export options</h2>
-      <div class="btnrow">
-        <button id="btnExport" disabled>Engraving PNG</button>
-        <button id="btnMockup" disabled>Mockup JPG</button>
-      </div>
       <div class="btnrow"><button id="btnBmp" disabled>1-bit BMP</button><button id="btnDiagnostic" disabled>Coverage PNG</button></div>
       <div class="btnrow"><button id="btnStrip">Density test strip</button></div>
       <div class="btnrow"><button id="btnRecipeSave">Save recipe JSON</button><button id="btnRecipeOpen">Import recipe</button></div>
@@ -212,13 +227,13 @@
         <button data-view="material" aria-pressed="true">Material</button>
         <button data-view="dots" aria-pressed="false">Dots</button>
         <button data-view="original" aria-pressed="false">Original</button>
-        <button data-view="enhanced" aria-pressed="false">Grayscale</button>
+        <button class="advanced-only" data-view="enhanced" aria-pressed="false">Grayscale</button>
         <button data-view="compare" aria-pressed="false">Compare</button>
       </div>
       <span class="spacer"></span>
       <input type="range" id="compareDivider" min="0" max="100" value="50" aria-label="Compare split" hidden>
       <input type="checkbox" id="previewMat" checked hidden>
-      <button id="btnEngrave" class="quiet" title="Toggle simulated engraving and raw dots on the material">Material dots</button>
+      <button id="btnEngrave" class="quiet advanced-only" title="Toggle simulated engraving and raw dots on the material">Material dots</button>
       <label for="zoom" class="sr-only">Zoom</label>
       <select id="zoom" style="width:90px">
         <option value="fit" selected>Fit</option>
@@ -248,14 +263,39 @@
   </div>
 </main>
 
+<dialog id="machineDialog" class="lab-dialog" aria-labelledby="machineTitle">
+  <div class="dialogHead">
+    <h2 id="machineTitle">Machine profiles</h2>
+    <button type="button" class="quiet" id="machineClose">Close</button>
+  </div>
+  <p class="hint">Save your resolution and estimated spot size for other jobs. The spot size only affects the preview.</p>
+  <form id="machineForm">
+    <label class="field-label" for="machineName">Profile name</label>
+    <input id="machineName" type="text" maxlength="60" required placeholder="e.g. My CO₂ laser">
+    <div class="dimension-fields">
+      <label for="machineDpi">Resolution (DPI)<input id="machineDpi" type="number" min="10" max="1200" step="any" required></label>
+      <label for="machineSpot">Est. spot (mm)<input id="machineSpot" type="number" min="0.04" max="1" step="any" required></label>
+    </div>
+    <p id="machineInterval" class="hint"></p>
+    <div class="btnrow">
+      <button class="primary" type="submit">Save and apply</button>
+      <button type="button" id="machineExport">Export JSON</button>
+      <button type="button" id="machineImport">Import JSON</button>
+      <button type="button" id="machineRemove" hidden>Delete profile</button>
+    </div>
+  </form>
+  <input type="file" id="machineFile" accept=".json,application/json" hidden>
+  <p id="machineStatus" class="hint" role="status"></p>
+</dialog>
+
 <script src="js/backgrounds.js"></script>
 <script src="js/materials.js"></script>
 <script src="js/engine.js"></script>
 <script type="text/plain" id="rasterWorkerCode"></script>
 <script src="js/pipeline.js"></script>
 <script src="js/app.js"></script>
+<script src="js/profiles.js"></script>
 <script src="js/workspace.js"></script>
-<script src="js/coreedition.js"></script>
 <!-- AI-PANEL -->
 <!-- NOTICES -->
 </body>

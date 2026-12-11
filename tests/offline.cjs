@@ -37,12 +37,18 @@ function stats(page){
 }
 
 async function coreChecks(page){
+  assert.ok(await page.locator('#dpi').isHidden());
+  assert.ok(await page.locator('#recipeMode').isHidden());
+  assert.deepEqual(await page.locator('.workflow-step > h2').allTextContents(), [
+    '1 Prepare the photo', '2 Set up the engraving', '3 Review & export',
+  ]);
   await page.locator('#btnSample').click();
   await waitRender(page);
   const sample = await stats(page);
   assert.equal(sample.width, 1000);
   assert.equal(sample.height, 711);
   await page.screenshot({path:path.join(config.output,'editor.png')});
+  await page.locator('#advancedMode').click();
 
   await expose(page,'recipeMode');
   await page.selectOption('#recipeMode','legacy');
@@ -161,11 +167,54 @@ async function coreChecks(page){
   }
 }
 
+async function machineChecks(page){
+  const job = () => page.evaluate(() => [params.material,params.wmm,params.hmm,params.content,params.mirror]);
+  const startingJob = await job();
+  await page.locator('#btnManageProfiles').click();
+  await page.locator('#machineName').fill('CO2 workshop');
+  await page.locator('#machineDpi').fill('201');
+  await page.locator('#machineSpot').fill('0.14');
+  await page.getByRole('button',{name:'Save and apply',exact:true}).click();
+  assert.equal(await page.locator('#machineProfile').inputValue(), 'saved:co2 workshop');
+  assert.deepEqual(await job(),startingJob);
+  await page.waitForFunction(()=>$('machineReadout').textContent.includes('0.1264 mm'));
+  const saved = await download(page,'#machineExport','machine.json');
+  assert.deepEqual(JSON.parse(saved.toString()), {
+    kind:'laser-photo-lab-machine',version:1,name:'CO2 workshop',dpi:201,spotMm:0.14,
+  });
+  await page.locator('#machineClose').click();
+  await page.selectOption('#machineProfile','254');
+  assert.equal(await page.evaluate(()=>params.dpi),254);
+  await page.locator('#btnManageProfiles').click();
+  await page.locator('#machineFile').setInputFiles({
+    name:'machine.json',mimeType:'application/json',buffer:saved,
+  });
+  await page.waitForFunction(()=>$('machineStatus').textContent==='Imported and applied CO2 workshop.');
+  assert.deepEqual(await job(),startingJob);
+  await page.locator('#machineFile').setInputFiles({
+    name:'invalid-machine.json',mimeType:'application/json',
+    buffer:Buffer.from(JSON.stringify({...JSON.parse(saved.toString()),dpi:9999})),
+  });
+  await page.waitForFunction(()=>$('machineStatus').textContent.includes('Resolution must be between'));
+  assert.equal(await page.evaluate(()=>params.dpi),201);
+  await page.reload();
+  assert.equal(await page.locator('#machineProfile').inputValue(), 'saved:co2 workshop');
+  assert.equal(await page.evaluate(()=>params.spotMm),0.14);
+}
+
 async function aiChecks(page){
   await openImage(page,fixture('astronaut.png'));
-  await expose(page,'btnPrepare');
   await page.locator('#btnPrepare').click();
-  await page.evaluate(()=>{$('aiManager').open=true});
+  assert.ok(await page.locator('#aiModel').isHidden());
+  assert.deepEqual(await page.locator('#aiImportModel option').evaluateAll(options=>options.map(option=>option.value)),
+    await page.evaluate(()=>aiModels.filter(model=>!model.bundled).map(model=>model.id)));
+  await page.locator('#aiRun').click();
+  await page.waitForFunction(()=>!prep.busy,{},{timeout:130000});
+  assert.equal(await page.evaluate(()=>prep.results.filter(result=>!result.error).length),1);
+  assert.equal(await page.evaluate(()=>!!state.prepared),false);
+
+  await page.locator('#aiAdvanced').click();
+  await page.locator('#aiTuning > summary').click();
   await page.locator('#aiDevice').click();
   await page.waitForFunction(()=>!prep.busy);
   console.log('Adapter',await page.evaluate(()=>prep.adapter));
@@ -183,7 +232,20 @@ async function aiChecks(page){
   const removal = await summary();
   assert.equal(removal.filter(x=>!x.error).length,2);
   assert.equal(await page.evaluate(()=>!!state.prepared),false);
+  await page.locator('#aiAdvanced').click();
+  await page.getByRole('button',{name:'White',exact:true}).click();
+  assert.equal(await page.locator('.aiImage').last().evaluate(node=>getComputedStyle(node).backgroundColor),'rgb(255, 255, 255)');
+  await page.getByRole('button',{name:'Black',exact:true}).click();
+  assert.equal(await page.locator('.aiImage').last().evaluate(node=>getComputedStyle(node).backgroundColor),'rgb(0, 0, 0)');
+  await page.selectOption('#aiZoom','2');
+  await page.waitForFunction(()=>document.querySelector('.aiImage.can-pan'));
+  await page.locator('.aiImage').last().press('ArrowRight');
+  assert.ok(await page.evaluate(()=>aiPan.x>0.5));
+  await page.screenshot({path:path.join(config.output,'compare-zoom.png')});
+  await page.selectOption('#aiZoom','fit');
+  await page.getByRole('button',{name:'Checkerboard',exact:true}).click();
   await page.screenshot({path:path.join(config.output,'compare-removal.png')});
+  await page.locator('#aiAdvanced').click();
   await page.selectOption('#aiView','mask');
   await page.selectOption('#aiView','material');
   await page.waitForFunction(()=>document.querySelectorAll('.aiImage canvas').length===3);
@@ -199,8 +261,8 @@ async function aiChecks(page){
   await download(page,'#btnExportTop','slate-cutout.png');
 
   await openImage(page,fixture('astronaut-small-rgba.png'));
-  await page.locator('#btnPrepare').click();
-  await page.selectOption('#aiTask','upscale');
+  await page.locator('#btnUpscale').click();
+  assert.equal(await page.locator('#prepareTitle').innerText(),'Upscale image');
   await page.locator('#aiCompare').click();
   await page.waitForFunction(()=>!prep.busy,{},{timeout:150000});
   const upscale = await summary();
@@ -230,14 +292,15 @@ async function aiChecks(page){
   await page.locator('#aiCompare').click();
   await page.locator('#aiCancel').click();
   assert.equal(await page.evaluate(()=>prep.busy),false);
+  await page.locator('#aiManager summary').click();
   await page.selectOption('#aiImportModel','rmbg14');
   await page.locator('#aiImport').click();
-  await page.waitForFunction(()=>$('aiStatus').textContent.includes('confirm applicable rights'));
+  await page.waitForFunction(()=>$('aiImportStatus').textContent.includes('confirm applicable rights'));
   await page.selectOption('#aiImportModel','inspyrenet');
   await page.locator('#aiModelFile').setInputFiles({
     name:'bad.onnx',mimeType:'application/octet-stream',buffer:Buffer.from('invalid'),
   });
-  await page.waitForFunction(()=>$('aiStatus').textContent.includes('exact single-file'));
+  await page.waitForFunction(()=>$('aiImportStatus').textContent.includes('exact single-file'));
   console.log(JSON.stringify({removal,upscale,seam},null,2));
 }
 
@@ -252,7 +315,10 @@ async function aiChecks(page){
     page.on('request',request=>{if (/^https?:/i.test(request.url())) external.push(request.url());});
     await page.goto(pathToFileURL(path.join(root,'dist',config.edition+'.html')).href);
     if (config.edition.endsWith('-ai')) await aiChecks(page);
-    else await coreChecks(page);
+    else {
+      await coreChecks(page);
+      await machineChecks(page);
+    }
     await page.setViewportSize({width:390,height:700});
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));
     assert.deepEqual(errors,[]);

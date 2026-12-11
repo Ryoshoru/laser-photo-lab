@@ -42,6 +42,7 @@ function setExportState() {
   const available = !!state.out && readyGeneration === generation && !state.cropMode;
   $('btnExport').disabled = $('btnExportTop').disabled = $('btnMockup').disabled = !available;
   $('btnDiagnostic').disabled = $('btnBmp').disabled = !available;
+  $('btnPrepare').disabled = $('btnUpscale').disabled = !state.source || state.cropMode;
 }
 
 function scheduleRender(){

@@ -1,54 +1,82 @@
-<dialog id="prepareDialog" aria-labelledby="prepareTitle">
+<dialog id="prepareDialog" class="lab-dialog" aria-labelledby="prepareTitle">
   <div class="dialogHead">
-    <h2 id="prepareTitle">Prepare image</h2>
-    <button id="aiClose" class="quiet" aria-label="Close preparation dialog">Close</button>
+    <h2 id="prepareTitle">Remove background</h2>
+    <button id="aiClose" class="quiet">Close</button>
   </div>
-  <div class="aiControls">
-    <label>Operation
-      <select id="aiTask"><option value="remove">Remove background</option><option value="upscale">Upscale</option></select>
-    </label>
-    <label>Model
-      <select id="aiModel"></select>
-    </label>
-    <label>Compute
-      <select id="aiBackend"><option value="auto">Auto</option><option value="webgpu">WebGPU only</option><option value="wasm">WASM only</option></select>
-    </label>
-    <div class="btnrow"><button id="aiRun" class="primary">Run</button><button id="aiCompare">Compare</button><button id="aiCancel" disabled>Cancel</button></div>
+  <div class="aiCommands">
+    <button id="aiRun" class="primary">Remove background</button>
+    <button id="aiCompare">Compare models</button>
+    <button id="aiCancel" hidden>Cancel</button>
+    <button id="aiAdvanced" class="quiet" aria-pressed="false">Advanced</button>
   </div>
-  <details id="aiShortlist"><summary>Comparison models</summary><div id="aiShortlistOptions"></div></details>
-  <p id="aiScaleNote" class="hint"></p>
-  <div id="aiStatus" role="status"></div>
+  <p id="aiScaleNote" class="hint" hidden></p>
+  <div id="aiStatus" role="status" hidden></div>
+
+  <details id="aiTuning" class="advanced-only">
+    <summary>Processing options</summary>
+    <div class="aiControls">
+      <label>Model
+        <select id="aiModel"></select>
+      </label>
+      <label>Compute
+        <select id="aiBackend"><option value="auto">Auto</option><option value="webgpu">WebGPU only</option><option value="wasm">WASM only</option></select>
+      </label>
+    </div>
+    <details id="aiShortlist"><summary>Models to compare</summary><div id="aiShortlistOptions"></div></details>
+    <div class="btnrow">
+      <button id="aiDevice">Check WebGPU device</button>
+      <button id="aiSelfTest">Run device self-test</button>
+    </div>
+  </details>
+
   <div id="aiReview" hidden>
     <div class="aiViewTools">
-      <label>View <select id="aiView"><option value="cutout">Image</option><option value="mask">Mask</option><option value="material">Material</option></select></label>
-      <label>Background <select id="aiBackground"><option value="checker">Checkerboard</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
-      <label>Zoom <select id="aiZoom"><option value="fit">Fit</option><option value="1">100%</option><option value="2">200%</option></select></label>
+      <div class="aiZoomTools" role="group" aria-label="Preview zoom">
+        <button id="aiZoomOut" aria-label="Zoom out">−</button>
+        <select id="aiZoom" aria-label="Preview zoom">
+          <option value="fit">Fit</option><option value="0.5">50%</option><option value="1">100%</option>
+          <option value="2">200%</option><option value="4">400%</option>
+        </select>
+        <button id="aiZoomIn" aria-label="Zoom in">+</button>
+      </div>
+      <div class="aiBackdropTools" role="group" aria-label="Preview background">
+        <button data-backdrop="checker" aria-pressed="true">Checkerboard</button>
+        <button data-backdrop="light" aria-pressed="false">White</button>
+        <button data-backdrop="dark" aria-pressed="false">Black</button>
+      </div>
+      <label class="aiPreviewMode advanced-only">View
+        <select id="aiView"><option value="cutout">Image</option><option value="mask">Mask</option><option value="material">Material</option></select>
+      </label>
+    </div>
+    <div class="aiViewTools aiMatte advanced-only">
       <label id="aiThresholdField">Matte cutoff <input id="aiThreshold" type="number" min="0" max="0.9" step="0.01" value="0.04"></label>
       <label id="aiFeatherField">Feather <input id="aiFeather" type="number" min="0" max="1" step="0.05" value="1"></label>
     </div>
     <div id="aiResults"></div>
   </div>
-  <div class="aiStageActions">
+
+  <div class="aiStageActions" id="aiStageActions" hidden>
     <button id="aiUndo" disabled>Undo last stage</button>
     <button id="aiReset" disabled>Restore original</button>
-    <button id="aiSaveCutout" disabled>Export prepared image</button>
+    <button id="aiSaveCutout" disabled>Download processed image</button>
   </div>
   <details id="aiManager">
-    <summary>Models and device</summary>
-    <label class="check"><input type="checkbox" id="aiCommercial" checked> Commercial use only</label>
+    <summary>Import a model</summary>
     <div class="aiControls">
-      <label>Model to import <select id="aiImportModel"></select></label>
-      <button id="aiImport">Import local ONNX</button>
-      <button id="aiForget">Remove import</button>
-      <button id="aiDevice">Check WebGPU device</button>
-      <button id="aiSelfTest">Run device self-test</button>
+      <label>Optional model <select id="aiImportModel"></select></label>
     </div>
     <input id="aiModelFile" type="file" accept=".onnx" hidden>
     <p class="hint" id="aiModelInfo"></p>
-    <p class="hint"><a id="aiModelSource" target="_blank" rel="noopener noreferrer">Model source and terms</a> <a id="aiAdditionalTerms" target="_blank" rel="noopener noreferrer" hidden>DINOv3 terms</a></p>
+    <p class="hint"><a id="aiModelSource" target="_blank" rel="noopener noreferrer">Get model and view terms</a> <a id="aiAdditionalTerms" target="_blank" rel="noopener noreferrer" hidden>DINOv3 terms</a></p>
     <div id="aiRights" hidden>
       <label class="check"><input id="aiAuth" type="checkbox"> I have the rights required by these model terms for my intended use.</label>
       <label class="check"><input id="aiAuthCommercial" type="checkbox"> My rights cover commercial use.</label>
     </div>
+    <div class="btnrow">
+      <button id="aiImport">Choose ONNX file</button>
+      <button id="aiForget" hidden>Remove import</button>
+    </div>
+    <label class="check"><input type="checkbox" id="aiCommercial" checked> Commercial use only</label>
+    <p class="hint" id="aiImportStatus" role="status"></p>
   </details>
 </dialog>

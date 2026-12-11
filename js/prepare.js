@@ -490,6 +490,16 @@ async function workerModel(model, input, backend = $('aiBackend').value, tileSiz
   return requestWorker(data, [pixels.buffer]);
 }
 
+function fitsUpscaleLimit({width, height}, scale){
+  return width * height * scale ** 2 <= 16_000_000 && Math.max(width, height) * scale <= 12000;
+}
+
+function suggestedUpscaleFactor(W, H){
+  if (params.mode === 'legacy') return;
+  const size = orientedSize(prep.remove?.surface || state.source);
+  return [2, 4].find(scale => W <= size.width * scale && H <= size.height * scale && fitsUpscaleLimit(size, scale));
+}
+
 async function startPreparation(){
   if (prep.busy || !state.source || params.mode === 'legacy') return;
   const task = prep.task;
@@ -502,8 +512,7 @@ async function startPreparation(){
   }
   if (task === 'upscale') {
     const scale = upscaleFactor();
-    const width = source.width * scale, height = source.height * scale;
-    if (width * height > 16_000_000 || Math.max(width, height) > 12000) {
+    if (!fitsUpscaleLimit(source, scale)) {
       aiStatus(`${scale}× would exceed 16 MP or 12,000 px per side. Crop the source or choose a smaller enlargement.`);
       return;
     }
@@ -743,7 +752,7 @@ $('aiScale').onchange = () => {
 };
 for (const id of ['aiView', 'aiThreshold', 'aiFeather']) $(id).onchange = updateReview;
 $('aiClose').onclick = () => $('prepareDialog').close();
-function openPreparation(task){
+function openPreparation(task, factor){
   if (!state.source) return;
   if (!prep.busy && task !== prep.task) {
     prep.task = task;
@@ -757,6 +766,10 @@ function openPreparation(task){
     syncAiZoom();
     aiStatus('');
   }
+  if (!prep.busy && factor && factor !== upscaleFactor()) {
+    $('aiScale').querySelector(`input[value="${factor}"]`).checked = true;
+    $('aiScale').onchange();
+  }
   const upscaling = prep.task === 'upscale';
   $('prepareTitle').textContent = upscaling ? 'Upscale image' : 'Remove background';
   refreshAi();
@@ -768,6 +781,7 @@ function openPreparation(task){
 
 $('btnPrepare').onclick = () => openPreparation('remove');
 $('btnUpscale').onclick = () => openPreparation('upscale');
+$('resolutionUpscale').onclick = event => openPreparation('upscale', Number(event.currentTarget.dataset.factor));
 $('cutoutControls').hidden = $('upscaleControls').hidden = false;
 document.addEventListener('lab-source-change', () => {
   resetPreparation(false);

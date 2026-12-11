@@ -32,6 +32,13 @@ async function expose(page, id){
   await page.evaluate(id => document.getElementById(id).closest('details:not([open])')?.querySelector('summary').click(), id);
 }
 
+async function setJobDimension(page, id, value){
+  const field = page.locator('#' + id);
+  await field.fill(value);
+  await field.press('Tab');
+  await waitRender(page);
+}
+
 function stats(page){
   return page.evaluate(() => ({
     width:state.out.W, height:state.out.H, ms:Math.round(state.renderMs),
@@ -337,6 +344,38 @@ async function machineChecks(page){
   assert.equal(await page.evaluate(()=>params.spotMm),0.14);
 }
 
+async function resolutionChecks(page){
+  const indicator = page.locator('#sourceResolution');
+  const source = page.locator('#resolutionDimensions');
+  assert.ok(await indicator.isHidden());
+  await openImage(page,fixture('astronaut-small-rgba.png'));
+  await page.selectOption('#machineProfile','254');
+  await page.locator('#lockAspect').uncheck();
+  await setJobDimension(page,'wmm','12.9');
+  await setJobDimension(page,'hmm','16.1');
+  assert.equal(await source.innerText(),'Source 161 × 129 px · Target 129 × 161 px');
+  assert.equal(await indicator.getAttribute('data-fit'),'low');
+  assert.ok(await page.locator('#resolutionAdvice').isVisible());
+  assert.ok(await page.locator('#resolutionUpscale').isHidden());
+
+  await expose(page,'btnRotate');
+  await page.locator('#btnRotate').click();
+  await waitRender(page);
+  assert.equal(await source.innerText(),'Source 129 × 161 px · Target 129 × 161 px');
+  assert.equal(await indicator.getAttribute('data-fit'),'enough');
+  await setJobDimension(page,'wmm','13');
+  assert.equal(await indicator.getAttribute('data-fit'),'near');
+  await page.selectOption('#machineProfile','282');
+  await waitRender(page);
+  assert.equal(await indicator.getAttribute('data-fit'),'low');
+
+  await page.locator('#btnCrop').click();
+  assert.ok(await indicator.isHidden());
+  await page.locator('#btnCropApply').click();
+  await waitRender(page);
+  assert.match(await source.innerText(),/^Source 103 × 129 px/);
+}
+
 async function aiChecks(page){
   await openImage(page,fixture('astronaut.png'));
   await page.locator('#advancedMode').click();
@@ -432,8 +471,13 @@ async function aiChecks(page){
 
   await openImage(page,fixture('astronaut-small-rgba.png'));
   assert.equal(await page.locator('#btnUpscale').evaluate(el=>el.closest('.workflow-step').querySelector('h2').id),'prepareStep');
+  const resolutionAction = page.locator('#resolutionUpscale');
+  assert.ok(await resolutionAction.isHidden());
+  assert.ok(await page.locator('#resolutionAdvice').isVisible());
+  await setJobDimension(page,'wmm','30');
+  assert.equal(await resolutionAction.innerText(),'Try 2× upscale');
   const targetBefore = await page.evaluate(()=>targetPx());
-  await page.locator('#btnUpscale').click();
+  await resolutionAction.click();
   assert.equal(await page.locator('#prepareTitle').innerText(),'Upscale image');
   assert.equal(await page.locator('#aiScale input:checked').inputValue(),'2');
   await page.locator('#aiModelChoices input[value=clark2]').check();
@@ -465,12 +509,20 @@ async function aiChecks(page){
   await waitRender(page);
   assert.deepEqual(await page.evaluate(()=>targetPx()),targetBefore);
   assert.deepEqual(await page.evaluate(()=>[state.aiProvenance[0].id,state.aiProvenance[0].scale]),['clark2',2]);
+  assert.equal(await page.locator('#resolutionDimensions').innerText(),'Source 322 × 258 px · Target 300 × 240 px');
+  assert.equal(await page.locator('#sourceResolution').getAttribute('data-fit'),'enough');
+  assert.ok(await resolutionAction.isHidden());
   await page.locator('#btnUpscale').click();
   assert.equal(await page.locator('#aiApply').innerText(),'Applied to engraving');
   const twoX = await download(page,'#aiSaveCutout','upscaled-2x.png');
   assert.deepEqual([twoX.readUInt32BE(16),twoX.readUInt32BE(20)],[322,258]);
+  await page.locator('#aiClose').click();
+  await setJobDimension(page,'wmm','40');
+  assert.equal(await page.locator('#resolutionDimensions').innerText(),'Source 322 × 258 px · Target 400 × 320 px');
+  assert.equal(await resolutionAction.innerText(),'Try 4× upscale');
+  await resolutionAction.click();
+  assert.equal(await page.locator('#aiScale input:checked').inputValue(),'4');
   await page.locator('#aiUndo').click();
-  await page.locator('#aiScale label').filter({hasText:'4×'}).click();
   assert.equal(await page.locator('#aiScale input:checked').inputValue(),'4');
   await page.locator('#aiModelChoices input[value=realesr]').check();
   await page.locator('#aiRun').click();
@@ -499,6 +551,8 @@ async function aiChecks(page){
   await page.locator('#prepareDialog').waitFor({state:'hidden',timeout:3000});
   assert.equal(await page.locator('#upscaleSummary').innerText(),'4× upscaling applied');
   await waitRender(page);
+  assert.equal(await page.locator('#resolutionDimensions').innerText(),'Source 644 × 516 px · Target 400 × 320 px');
+  assert.equal(await page.locator('#sourceResolution').getAttribute('data-fit'),'enough');
   await page.locator('#btnUpscale').click();
   await page.locator('#aiUndo').click();
   assert.equal(await page.evaluate(()=>state.prepared),null);
@@ -534,6 +588,7 @@ async function aiChecks(page){
       await coreChecks(page);
       await presetChecks(page);
       await machineChecks(page);
+      await resolutionChecks(page);
     }
     await page.setViewportSize({width:390,height:700});
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));

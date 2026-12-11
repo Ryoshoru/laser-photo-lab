@@ -69,12 +69,16 @@ function reportError(message = '') {
   $('warn').style.display = message ? 'block' : 'none';
 }
 
+function orientedSize({width, height}){
+  return params.rotation % 180 ? {width:height, height:width} : {width, height};
+}
+
 function transformedSource(source) {
   if (!params.mirror && !params.rotation) return source;
   const canvas = document.createElement('canvas');
-  const turned = params.rotation % 180 !== 0;
-  canvas.width = turned ? source.height : source.width;
-  canvas.height = turned ? source.width : source.height;
+  const {width, height} = orientedSize(source);
+  canvas.width = width;
+  canvas.height = height;
   const ctx = canvas.getContext('2d');
   ctx.translate(canvas.width / 2, canvas.height / 2);
   if (params.mirror) ctx.scale(-1, 1);
@@ -647,9 +651,36 @@ $('btnBoardPreview').onclick = () => {
   drawPreview();   // re-render: placement preview uses the engraved look
 };
 
+function updateSourceResolution(W, H){
+  const box = $('sourceResolution');
+  const source = state.prepared || state.source;
+  box.hidden = !source || state.cropMode;
+  if (box.hidden) return;
+
+  const {width, height} = orientedSize(source);
+  const stretch = Math.max(W / width, H / height);
+  const fit = stretch <= 1 ? 'enough' : stretch <= 1.05 ? 'near' : 'low';
+  const label = fit === 'enough' ? 'Source meets target resolution' :
+    fit === 'near' ? 'Source slightly below target' : 'Low source resolution';
+  box.dataset.fit = fit;
+  const status = $('resolutionStatus');
+  if (status.textContent !== label) status.textContent = label;
+  $('resolutionDimensions').textContent = `Source ${width} × ${height} px · Target ${W} × ${H} px`;
+
+  const factor = fit === 'low' && typeof suggestedUpscaleFactor === 'function' && suggestedUpscaleFactor(W, H);
+  const action = $('resolutionUpscale');
+  action.hidden = !factor;
+  $('resolutionAdvice').hidden = fit !== 'low' || !!factor;
+  if (factor) {
+    action.dataset.factor = factor;
+    action.textContent = `Try ${factor}× upscale`;
+  }
+}
+
 function updateInfo(){
   const {W, H} = targetPx();
   $('pxInfo').textContent = `${W} × ${H} px`;
+  updateSourceResolution(W, H);
   $('interval').value = (25.4 / params.dpi).toFixed(4);
   const title = $('algo').selectedOptions[0]?.textContent.split(' (')[0] || params.algo;
   let t = `${W} × ${H} px • ${params.dpi} DPI • ${title}`;
@@ -795,6 +826,7 @@ $('cropCircle').onchange = () => {
 function enterCropMode(){
   state.cropMode = true;
   setExportState();
+  $('sourceResolution').hidden = true;
   $('boardWrap').style.display='none';
   $('dropMsg').style.display='none';
   const im = state.original;

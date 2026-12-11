@@ -202,6 +202,15 @@
 .dimension-fields label{color:var(--dim);font-size:.85rem}
 .dimension-fields input[type=number]{display:block;width:100%;margin-top:.18rem;text-align:left}
 .profile-picker{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.38rem}
+.resolution-indicator{
+  margin-top:.55rem;padding:.42rem .56rem;border:1px solid var(--line);border-radius:.48rem;
+  background:var(--panel2);color:var(--dim);font-size:.83rem;
+}
+.resolution-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.22rem .48rem}
+.resolution-indicator strong{color:var(--text)}
+.resolution-indicator[data-fit="low"]{border-color:color-mix(in srgb,var(--accent2) 53%,var(--line))}
+.resolution-indicator[data-fit="low"] strong{color:var(--accent2)}
+.resolution-indicator button{min-height:1.75rem;padding:.12rem .45rem}
 .step-action{display:flex;align-items:center;gap:.5rem;width:100%;text-align:left}
 .step-action svg{color:var(--accent)}
 #cutoutControls,#upscaleControls{margin-top:.35rem}

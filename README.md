@@ -17,6 +17,8 @@ Open a downloaded HTML file directly in a modern browser. [Release notes and all
 2. **Set up the engraving.** Choose the material, finished dimensions, and machine profile. **Photo** is the default for portraits, pets, and scenery. Choose **Graphics** to turn off sharpening for logos and illustrations.
 3. **Review and export.** Inspect the **Material**, **Dots**, or **Compare** view. Use **Engraving PNG** for the final bitmap. The floating **More** menu also offers 1-bit BMP and a material mockup JPG.
 
+The resolution indicator below the size fields compares the current source, including crops and applied upscaling, with the pixel dimensions required by the job. The AI edition suggests 2× or 4× when that enlargement can reach the target.
+
 Engraving PNG preserves transparent cutout and crop areas. Black encodes laser marks. White and transparent pixels encode unmarked areas. The 1-bit BMP uses black and white. Check the image size and polarity in your engraving software. [LightBurn Pass-Through reference](https://docs.lightburnsoftware.com/latest/Reference/CutSettingsEditor/ImageMode/#pass-through)
 
 Use **Advanced** to access tone, sharpening, dithering, resolution, calibration, text, and workpiece controls. Adjust **UI Scale** in the header to make the editor easier to read.

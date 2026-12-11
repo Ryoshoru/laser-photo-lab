@@ -99,6 +99,15 @@
       </div>
       <label class="check"><input type="checkbox" id="lockAspect" checked> Lock proportions</label>
 
+      <div id="sourceResolution" class="resolution-indicator" hidden>
+        <div class="resolution-heading">
+          <strong id="resolutionStatus" role="status"></strong>
+          <button id="resolutionUpscale" class="quiet" type="button" hidden></button>
+        </div>
+        <p id="resolutionDimensions"></p>
+        <p id="resolutionAdvice" hidden>Use a larger source image or a smaller engraving size.</p>
+      </div>
+
       <label for="machineProfile" class="field-label">Machine profile</label>
       <div class="profile-picker">
         <select id="machineProfile">

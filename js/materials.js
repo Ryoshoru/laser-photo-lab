@@ -6,7 +6,7 @@ const MATERIALS = {
   oak:    {burn:'#24170f', invert:false, alpha:238, texture:'wood', tint:'#b4854f', swatch:'#a97a4e'},
   maple:  {burn:'#372519', invert:false, alpha:233, texture:'wood', tint:'#dec08d', swatch:'#cab284'},
   walnut: {burn:'#120b08', invert:false, alpha:238, texture:'wood', tint:'#523721', swatch:'#63462f'},
-  slate:  {burn:'#d3d7da', invert:true,  alpha:225, swatch:'linear-gradient(130deg,#41464c,#202328)'},
+  slate:  {burn:'#d3d7da', invert:true,  alpha:225, tint:'rgba(0,0,0,0.3)', swatch:'linear-gradient(130deg,#41464c,#202328)'},
   acrylic:{burn:'#e9e9ee', invert:true,  alpha:215},
   leather:{burn:'#2a170a', invert:false, alpha:235},
   cork:   {burn:'#41260f', invert:false, alpha:230},
